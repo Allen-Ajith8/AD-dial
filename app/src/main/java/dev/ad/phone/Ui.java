@@ -185,6 +185,15 @@ class Ui {
    }
    boolean tabChanged=!wasActive&&lastTab!=-1&&lastTab!=newTab;
    boolean filterChanged=!wasActive&&lastTab==0&&newTab==0&&!lastFilterTitle.isEmpty()&&!filterTitle.equals(lastFilterTitle);
+   if(!wasActive&&!tabChanged&&!filterChanged&&list!=null&&lastTab==newTab&&banner.equals(lastBanner)){
+    int nextList=Arrays.asList(next).indexOf("list");
+    int nextStop=Arrays.asList(next).indexOf("stop");
+    if(nextList>=0&&nextStop>nextList){
+     rows=next;start=nextList+1;end=nextStop;
+     ((BaseAdapter)list.getAdapter()).notifyDataSetChanged();
+     return;
+    }
+   }
    boolean crossFade=tabChanged||filterChanged;
    if(wasActive||tabBar==null||contentStage==null||glassStage==null){
     root.removeAllViews();

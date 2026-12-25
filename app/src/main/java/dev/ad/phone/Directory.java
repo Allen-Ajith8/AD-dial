@@ -2,10 +2,56 @@ package dev.ad.phone;
 import android.content.Context;
 import android.provider.*;
 import android.text.format.DateUtils;
+import android.util.AtomicFile;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import static android.provider.ContactsContract.CommonDataKinds.Phone.*;
 
 class Directory {
+ static volatile String cached;
+ static volatile String cachedKey="";
+
+ static String permKey(boolean contacts,boolean logs){
+  return (contacts?"p":"")+(logs?"r":"");
+ }
+
+ static AtomicFile cacheFile(Context ctx){
+  return new AtomicFile(new File(ctx.getFilesDir(),"directory.cache"));
+ }
+
+ static String loadCache(Context ctx,boolean contacts,boolean logs){
+  String key=permKey(contacts,logs);
+  if(key.isEmpty())return "";
+  if(cached!=null&&key.equals(cachedKey))return cached;
+  try{
+   byte[] bytes=cacheFile(ctx).readFully();
+   String text=new String(bytes,StandardCharsets.UTF_8);
+   int nl=text.indexOf('\n');
+   if(nl>=0&&text.substring(0,nl).equals(key)){
+    String body=text.substring(nl+1);
+    cached=body;cachedKey=key;
+    return body;
+   }
+  }catch(IOException|RuntimeException ignored){}
+  return "";
+ }
+
+ static void saveCache(Context ctx,boolean contacts,boolean logs,String data){
+  String key=permKey(contacts,logs);
+  cached=data;cachedKey=key;
+  AtomicFile target=cacheFile(ctx);
+  FileOutputStream out=null;
+  try{
+   out=target.startWrite();
+   out.write((key+"\n"+data).getBytes(StandardCharsets.UTF_8));
+   out.flush();
+   target.finishWrite(out);
+  }catch(IOException|RuntimeException e){
+   if(out!=null)target.failWrite(out);
+  }
+ }
+
  static String read(Context ctx,boolean contacts,boolean logs){
   StringBuilder result=new StringBuilder();
   if(contacts)try(var c=ctx.getContentResolver().query(CONTENT_URI,new String[]{DISPLAY_NAME,NUMBER,STARRED,LOOKUP_KEY},null,null,DISPLAY_NAME+" COLLATE LOCALIZED")){

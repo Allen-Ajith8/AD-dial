@@ -67,10 +67,16 @@ public class Phone extends Activity {
  void reload(){
   int token=++generation;
   boolean p=granted(READ_CONTACTS),r=granted(READ_CALL_LOG);
-  data="";render();
+  if(!p&&!r)data="";
+  else if(data.isEmpty())data=Directory.loadCache(getApplicationContext(),p,r);
+  render();
+  if(!p&&!r)return;
   new Thread(()->{
    String s=Directory.read(getApplicationContext(),p,r);
-   runOnUiThread(()->{if(token==generation&&!isDestroyed()){data=s;render();}});
+   Directory.saveCache(getApplicationContext(),p,r,s);
+   runOnUiThread(()->{
+    if(token==generation&&!isDestroyed()&&!s.equals(data)){data=s;render();}
+   });
   }).start();
  }
  public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
