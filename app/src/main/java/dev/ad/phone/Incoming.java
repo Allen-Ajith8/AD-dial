@@ -1,4 +1,5 @@
 package dev.ad.phone;
+import android.animation.ValueAnimator;
 import android.graphics.*;
 import android.view.*;
 import android.widget.*;
@@ -36,6 +37,21 @@ final class Incoming {
   caption.setPadding(u.dp(48),0,0,0);
   track.addView(caption,-1,-1);
   caption.setLetterSpacing(.01f);
+  ValueAnimator shimmer=ValueAnimator.ofFloat(-0.6f,1.6f);
+  shimmer.setDuration(2200);shimmer.setRepeatCount(ValueAnimator.INFINITE);
+  shimmer.addUpdateListener(anim->{
+   int w=caption.getWidth();
+   if(w<=0)return;
+   float pos=(float)anim.getAnimatedValue()*w;
+   float band=w*0.32f;
+   caption.getPaint().setShader(new LinearGradient(pos-band,0,pos+band,0,
+     new int[]{0x88ffffff,0xffffffff,0x88ffffff},new float[]{0f,0.5f,1f},Shader.TileMode.CLAMP));
+   caption.invalidate();
+  });
+  caption.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+   public void onViewAttachedToWindow(View v){shimmer.start();}
+   public void onViewDetachedFromWindow(View v){shimmer.cancel();}
+  });
   var handle=u.image("answer",null,29,0xff29be55);
   handle.setBackground(u.glass(Color.WHITE));
   var lp=new FrameLayout.LayoutParams(u.dp(60),u.dp(60),Gravity.LEFT|Gravity.CENTER_VERTICAL);
@@ -84,8 +100,8 @@ final class Incoming {
      second=lastUp>=0&&e.getEventTime()-lastUp<=ViewConfiguration.getDoubleTapTimeout();
      lastUp=-1;
      if(tracking){
-      handle.animate().cancel();caption.animate().cancel();
       offset=handle.getTranslationX();
+      Motion.springScale(handle,1.06f,Motion.STIFF_TAP,0.8f);
       v.postDelayed(decline,ViewConfiguration.getLongPressTimeout());
      }
      return true;
@@ -110,8 +126,9 @@ final class Incoming {
       else lastUp=e.getEventTime();
      }
     }
-    handle.animate().translationX(0).setDuration(180).start();
-    caption.animate().alpha(1).setDuration(180).start();
+    Motion.springScale(handle,1f,Motion.STIFF_TAP,Motion.DAMP_TAP);
+    Motion.springToX(handle,0f);
+    Motion.springAlpha(caption,1f);
     return true;
    }
   });

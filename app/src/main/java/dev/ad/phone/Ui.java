@@ -14,6 +14,28 @@ class Ui {
  EditText input;
  ListView list;
  String[] rows;
+ FrameLayout contentStage;
+ LinearLayout currentPage;
+ LinearLayout tabBar;
+ FrameLayout pillTrack;
+ View pillIndicator;
+ LinearLayout pillTabs;
+ final LinearLayout[] tabItems=new LinearLayout[3];
+ final ImageView[] tabIcons=new ImageView[3];
+ final TextView[] tabLabels=new TextView[3];
+ ImageView searchBtn;
+ int lastTab=-1,activeTab=-1;
+ String lastFilterTitle="";
+ boolean wasActive=false,wasIncoming=false,wasTones=false;
+ EditText keypadDigits;
+ TextView keypadSub;
+ View keypadErase;
+ boolean syncingDigits=false;
+ String lastBanner="";
+ long cachedPhotoRingId=0;
+ Posters.Photo cachedPhoto=null;
+ boolean cachedDepth=true;
+ boolean buildingKeypad=false;
  int start,end;
  final boolean dark;
  int white,grey,blue,surface,key,highlight;
@@ -69,12 +91,44 @@ class Ui {
  }
  void bind(View v,String action){
   if(action.isEmpty()||action.equals("prefill:")||action.equals("call:"))return;
-  v.setOnTouchListener((a,e)->{
-   boolean down=e.getActionMasked()==MotionEvent.ACTION_DOWN;
-   if(down||e.getActionMasked()==1||e.getActionMasked()==3)a.animate().scaleX(down?.92f:1).scaleY(down?.92f:1).alpha(down?.68f:1).setDuration(down?55:130).start();
-   return false;
+  if(!"key".equals(v.getTag()))Motion.attachPress(v,0.91f,0.76f);
+  v.setOnClickListener(a->{
+   a.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+   if(keypadDigits!=null&&(action.startsWith("key:")||action.equals("del"))){
+    if(handleKeypadEdit(action))return;
+   }
+   p.dispatch(action);
   });
-  v.setOnClickListener(a->{a.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.dispatch(action);});
+ }
+ boolean handleKeypadEdit(String action){
+  Editable ed=keypadDigits.getText();
+  if(ed==null)return false;
+  int len=ed.length();
+  int selStart=Math.max(0,Math.min(len,keypadDigits.getSelectionStart()));
+  int selEnd=Math.max(0,Math.min(len,keypadDigits.getSelectionEnd()));
+  int s=Math.min(selStart,selEnd),e=Math.max(selStart,selEnd);
+  if(s==len&&e==len)return false;
+  String nextText;int nextCursor;
+  if(action.startsWith("key:")){
+   String ins=action.substring(4);
+   nextText=ed.subSequence(0,s).toString()+ins+ed.subSequence(e,len).toString();
+   nextCursor=Math.min(100,s+ins.length());
+  }else{
+   if(s!=e){
+    nextText=ed.subSequence(0,s).toString()+ed.subSequence(e,len).toString();
+    nextCursor=s;
+   }else if(s>0){
+    nextText=ed.subSequence(0,s-1).toString()+ed.subSequence(s,len).toString();
+    nextCursor=s-1;
+   }else return true;
+  }
+  if(nextText.length()>100)nextText=nextText.substring(0,100);
+  syncingDigits=true;
+  keypadDigits.setText(nextText);
+  keypadDigits.setSelection(Math.min(nextCursor,keypadDigits.length()));
+  syncingDigits=false;
+  p.dispatch("set:"+nextText);
+  return true;
  }
  ImageView image(String symbol,String description,int size,int color){
   ImageView v=new ImageView(p);
@@ -82,32 +136,167 @@ class Ui {
   v.setImageDrawable(new Glyph(symbol,color,dp(size)));return v;
  }
  long ringId;
+ int parseTab(String line){
+  String[] cells=line.split("\\|");
+  for(int i=0;i<cells.length;i++){
+   if(cells[i].startsWith("selected\t"))return i;
+  }
+  return 0;
+ }
  void show(String screen){
   int old=list==null?0:list.getFirstVisiblePosition();
   int y=list==null||list.getChildCount()==0?0:list.getChildAt(0).getTop();
   var next=screen.split("\n");
   boolean editing=input!=null&&input.hasFocus()&&Arrays.asList(next).contains("input");
-  if(screen.startsWith("caller\t")&&Arrays.asList(next).contains("incoming")&&Arrays.equals(rows,next)&&ringId==(Telecom.instance==null?0:Telecom.instance.id))return;
-  colors(screen.startsWith("caller\t"));rows=next;digits="";
-  if(editing&&list!=null){start=Arrays.asList(rows).indexOf("list")+1;end=Arrays.asList(rows).indexOf("stop");((BaseAdapter)list.getAdapter()).notifyDataSetChanged();return;}
+  boolean isCall=screen.startsWith("caller\t");
+  if(isCall&&Arrays.asList(next).contains("incoming")&&Arrays.equals(rows,next)&&ringId==(Telecom.instance==null?0:Telecom.instance.id))return;
+  colors(isCall);
+  if(editing&&list!=null){rows=next;start=Arrays.asList(rows).indexOf("list")+1;end=Arrays.asList(rows).indexOf("stop");((BaseAdapter)list.getAdapter()).notifyDataSetChanged();return;}
+  if(!isCall){
+   int newTab=next.length>0?parseTab(next[next.length-1]):0;
+   String banner=next.length>0&&next[0].startsWith("link\t")?next[0]:"";
+   if(tabBar!=null&&!wasActive&&lastTab==2&&newTab==2&&banner.equals(lastBanner)&&keypadDigits!=null){
+    String newDigits="",subLine="caption\t ";
+    for(String line:next){
+     if(line.startsWith("center\t"))newDigits=line.substring(7);
+     else if(line.startsWith("match\t")||line.startsWith("link\t")||line.startsWith("caption\t"))subLine=line;
+    }
+    digits=newDigits;
+    if(!keypadDigits.getText().toString().equals(newDigits)){
+     int sel=keypadDigits.getSelectionStart();
+     boolean atEnd=sel<0||sel>=keypadDigits.length();
+     syncingDigits=true;
+     keypadDigits.setText(newDigits);
+     keypadDigits.setSelection(atEnd?newDigits.length():Math.min(sel,newDigits.length()));
+     syncingDigits=false;
+     keypadDigits.setTextSize(newDigits.length()>13?22:32);
+     if(!newDigits.isEmpty())Motion.pulseText(keypadDigits);
+    }
+    updateKeypadSub(subLine);
+    Motion.toggleSpring(keypadErase,!newDigits.isEmpty());
+    rows=next;
+    return;
+   }
+   rows=next;digits="";
+   String filterTitle="";
+   for(String line:next){
+    if(line.startsWith("title\t")){filterTitle=line;break;}
+   }
+   boolean tabChanged=!wasActive&&lastTab!=-1&&lastTab!=newTab;
+   boolean filterChanged=!wasActive&&lastTab==0&&newTab==0&&!lastFilterTitle.isEmpty()&&!filterTitle.equals(lastFilterTitle);
+   boolean crossFade=tabChanged||filterChanged;
+   if(wasActive||tabBar==null||contentStage==null){
+    root.removeAllViews();
+    root.setContentDescription(null);
+    contentStage=new FrameLayout(p);
+    root.addView(contentStage,new LinearLayout.LayoutParams(-1,0,1));
+    currentPage=null;
+    buildTabBar(rows[rows.length-1]);
+    root.addView(tabBar,-1,-2);
+   }
+   LinearLayout oldPage=crossFade?currentPage:null;
+   if(oldPage!=null){
+    oldPage.setEnabled(false);
+    oldPage.setOnTouchListener((v,e)->true);
+   }else{
+    contentStage.removeAllViews();
+   }
+   LinearLayout newPage=new LinearLayout(p);newPage.setOrientation(LinearLayout.VERTICAL);
+   contentStage.addView(newPage,new FrameLayout.LayoutParams(-1,-1));
+   currentPage=newPage;
+   list=null;input=null;keypadDigits=null;keypadSub=null;keypadErase=null;
+   buildingKeypad=(newTab==2);
+   for(int i=0;i<rows.length-1;i++){
+    String line=rows[i];
+    if(line.equals("space")){
+     boolean belowPad=i==rows.length-2;
+     newPage.addView(new Space(p),new LinearLayout.LayoutParams(-1,0,belowPad?.55f:1f));
+     continue;
+    }
+    if(line.equals("input")){
+     input=new EditText(p);input.setSingleLine();input.setTextColor(white);input.setHintTextColor(grey);input.setHint("Search names or numbers");input.setText(p.query);
+     input.setPadding(dp(18),0,dp(18),0);input.setBackground(glass(surface));
+     input.addTextChangedListener(new TextWatcher(){
+      public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+      public void onTextChanged(CharSequence s,int a,int b,int c){}
+      public void afterTextChanged(Editable s){p.query=s.toString();p.dispatch("search:"+s);}
+     });newPage.addView(input,-1,dp(48));continue;
+    }
+    if(line.equals("list")){
+     start=i+1;end=Arrays.asList(rows).indexOf("stop");i=end;
+     list=new ListView(p);list.setDivider(null);list.setVerticalScrollBarEnabled(false);
+     list.setAdapter(new BaseAdapter(){
+      public int getCount(){return end-start;}
+      public Object getItem(int pos){return rows[start+pos];}
+      public long getItemId(int pos){return pos;}
+      public View getView(int pos,View v,ViewGroup parent){return row(rows[start+pos]);}
+     });
+     newPage.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+     if(!crossFade)list.setSelectionFromTop(old,y);
+     continue;
+    }
+    newPage.addView(row(line),-1,-2);
+   }
+   buildingKeypad=false;
+   int prevTab=lastTab;
+   lastTab=newTab;activeTab=newTab;lastFilterTitle=filterTitle;lastBanner=banner;wasActive=false;wasIncoming=false;wasTones=false;
+   updateTabBar(newTab,tabChanged);
+   if(tabChanged){
+    if(newTab==3||prevTab==3){
+     if(oldPage!=null)Motion.springSlideOut(oldPage,0f,-dp(14),0.975f,()->contentStage.removeView(oldPage));
+     Motion.springSlideIn(newPage,0f,dp(20),0.975f,0);
+    }else{
+     float dir=newTab>prevTab?1f:-1f;
+     if(oldPage!=null)Motion.springSlideOut(oldPage,-dir*dp(32),0f,0.975f,()->contentStage.removeView(oldPage));
+     Motion.springSlideIn(newPage,dir*dp(36),0f,0.975f,0);
+    }
+   }else if(filterChanged){
+    if(oldPage!=null)Motion.springSlideOut(oldPage,0f,-dp(12),0.98f,()->contentStage.removeView(oldPage));
+    Motion.springSlideIn(newPage,0f,dp(16),0.98f,0);
+   }
+   return;
+  }
+  rows=next;digits="";
+  boolean prevActive=wasActive,prevIncoming=wasIncoming,prevTones=wasTones;
+  tabBar=null;contentStage=null;currentPage=null;lastTab=-1;activeTab=-1;lastFilterTitle="";keypadDigits=null;keypadSub=null;keypadErase=null;lastBanner="";buildingKeypad=false;
   list=null;input=null;root.removeAllViews();
   root.setContentDescription(null);
-  if(active){
-   boolean incoming=Arrays.asList(rows).contains("incoming");
-   String name=rows[0].substring(7);
-   PosterArt art=new PosterArt(name,incoming);
-   root.setBackground(art);
-   Telecom t=Telecom.instance;
-   ringId=t==null?0:t.id;
+  boolean incoming=Arrays.asList(rows).contains("incoming");
+  boolean isTones=Arrays.stream(rows).anyMatch(s->s.startsWith("digit\t"));
+  String name=rows[0].substring(7);
+  PosterArt art=new PosterArt(name,incoming);
+  root.setBackground(art);
+  Telecom t=Telecom.instance;
+  ringId=t==null?0:t.id;
+  if(ringId!=0&&ringId==cachedPhotoRingId&&cachedPhoto!=null){
+   art.depth=cachedDepth;art.update(cachedPhoto);
+  }else{
    String number=Telecom.number(t==null?null:t.primary);
    if(!number.isBlank())Posters.worker.execute(()->{
     String id=Posters.lookup(p,number);
     var photo=Posters.read(p,id);
     boolean depth=p.getSharedPreferences("depth",0).getBoolean(id,true);
-    if(photo!=null)p.runOnUiThread(()->{if(root.getBackground()==art){art.depth=depth;art.update(photo);}});
+    if(photo!=null)p.runOnUiThread(()->{
+     if(root.getBackground()==art){
+      cachedPhotoRingId=ringId;cachedPhoto=photo;cachedDepth=depth;
+      art.depth=depth;art.update(photo);
+     }
+    });
    });
-   if(incoming){Incoming.show(this,name);return;}
   }
+  wasActive=true;wasIncoming=incoming;wasTones=isTones;
+  if(incoming){
+   Incoming.show(this,name);
+   if(!prevActive){
+    long stagger=0;
+    for(int i=0;i<root.getChildCount();i++){
+     View child=root.getChildAt(i);
+     if(!(child instanceof Space)){Motion.springSlideIn(child,0f,dp(24),0.96f,stagger);stagger+=22L;}
+    }
+   }
+   return;
+  }
+  long stagger=0;
   for(int i=0;i<rows.length;i++){
    String line=rows[i];
    if(line.equals("foot")){
@@ -122,68 +311,148 @@ class Ui {
     root.addView(caller,-1,dp(52));continue;
    }
    if(line.equals("space")){
-    // Keep the call button within thumb reach on tall screens.
-    boolean belowPad=!active && i==rows.length-2;
-    root.addView(new Space(p),new LinearLayout.LayoutParams(-1,0,belowPad?.55f:1f));
+    root.addView(new Space(p),new LinearLayout.LayoutParams(-1,0,1f));
     continue;
    }
-   if(line.equals("input")){
-    input=new EditText(p);input.setSingleLine();input.setTextColor(white);input.setHintTextColor(grey);input.setHint("Search names or numbers");input.setText(p.query);
-    input.setPadding(dp(18),0,dp(18),0);input.setBackground(glass(surface));
-    input.addTextChangedListener(new TextWatcher(){
-     public void beforeTextChanged(CharSequence s,int a,int b,int c){}
-     public void onTextChanged(CharSequence s,int a,int b,int c){}
-     public void afterTextChanged(Editable s){p.query=s.toString();p.dispatch("search:"+s);}
-    });root.addView(input,-1,dp(48));continue;
+   View v=row(line);
+   root.addView(v,-1,-2);
+   if(!prevActive){
+    Motion.springSlideIn(v,0f,dp(24),0.96f,stagger);stagger+=22L;
+   }else if((prevIncoming!=incoming||prevTones!=isTones)&&(line.startsWith("control\t")||line.startsWith("digit\t")||line.startsWith("blank\t"))){
+    Motion.springSlideIn(v,0f,dp(24),0.96f,stagger);stagger+=22L;
    }
-   if(line.equals("list")){
-    start=i+1;end=Arrays.asList(rows).indexOf("stop");i=end;
-    list=new ListView(p);list.setDivider(null);list.setVerticalScrollBarEnabled(false);
-    list.setAdapter(new BaseAdapter(){
-     public int getCount(){return end-start;}
-     public Object getItem(int pos){return rows[start+pos];}
-     public long getItemId(int pos){return pos;}
-     public View getView(int pos,View v,ViewGroup parent){return row(rows[start+pos]);}
-    });
-    root.addView(list,new LinearLayout.LayoutParams(-1,0,1));list.setSelectionFromTop(old,y);continue;
-   }
-   root.addView(row(line),-1,-2);
   }
  }
- LinearLayout bar(String line){
-  var outer=new LinearLayout(p);outer.setGravity(17);outer.setPadding(dp(12),dp(18),dp(12),0);
-  var tabs=new LinearLayout(p);tabs.setPadding(dp(4),dp(4),dp(4),dp(4));tabs.setBackground(glass(surface));tabs.setElevation(dp(5));
-  outer.addView(tabs,new LinearLayout.LayoutParams(0,dp(56),1));
-  for(String cell:line.split("\\|")){
+ void buildTabBar(String line){
+  tabBar=new LinearLayout(p);tabBar.setGravity(17);tabBar.setPadding(dp(12),dp(18),dp(12),0);
+  pillTrack=new FrameLayout(p);pillTrack.setPadding(dp(4),dp(4),dp(4),dp(4));
+  pillTrack.setBackground(glass(surface));pillTrack.setElevation(dp(5));
+  pillIndicator=new View(p);pillIndicator.setBackground(rounded(highlight,30));
+  pillTrack.addView(pillIndicator,new FrameLayout.LayoutParams(0,-1));
+  pillTabs=new LinearLayout(p);pillTabs.setOrientation(LinearLayout.HORIZONTAL);
+  pillTrack.addView(pillTabs,new FrameLayout.LayoutParams(-1,-1));
+  tabBar.addView(pillTrack,new LinearLayout.LayoutParams(0,dp(56),1));
+  String[] cells=line.split("\\|");
+  int idx=0;
+  for(String cell:cells){
    String[] f=cell.split("\t");
    boolean selected=f[0].equals("selected");
    int color=selected?blue:white;
    if(f[1].equals("Search")){
-    var search=image("Search","Search",22,color);
-    search.setBackground(glass(selected?highlight:surface));search.setElevation(dp(5));bind(search,f[2]);
-    var lp=new LinearLayout.LayoutParams(dp(56),dp(56));lp.leftMargin=dp(12);outer.addView(search,lp);
-   }else{
+    searchBtn=image("Search","Search",22,color);
+    searchBtn.setBackground(glass(selected?highlight:surface));searchBtn.setElevation(dp(5));bind(searchBtn,f[2]);
+    var lp=new LinearLayout.LayoutParams(dp(56),dp(56));lp.leftMargin=dp(12);tabBar.addView(searchBtn,lp);
+   }else if(idx<3){
     var tab=new LinearLayout(p);tab.setOrientation(1);tab.setGravity(17);
-    if(selected)tab.setBackground(rounded(highlight,30));
-    tab.addView(image(f[1],null,22,color),-1,dp(26));
+    var icon=image(f[1],null,22,color);
+    tab.addView(icon,-1,dp(26));
     var title=label(f[1],12,color);title.setTypeface(Typeface.DEFAULT);tab.addView(title);
-    tab.setSelected(selected);bind(tab,f[2]);tabs.addView(tab,new LinearLayout.LayoutParams(0,-1,1));
+    tab.setSelected(selected);bind(tab,f[2]);
+    tabItems[idx]=tab;tabIcons[idx]=icon;tabLabels[idx]=title;
+    pillTabs.addView(tab,new LinearLayout.LayoutParams(0,-1,1));
+    idx++;
    }
   }
-  return outer;
+  pillTrack.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+   int tabW=pillTabs.getWidth()/3;
+   if(tabW>0){
+    var lp=pillIndicator.getLayoutParams();
+    boolean widthChanged=lp.width!=tabW;
+    if(widthChanged){lp.width=tabW;pillIndicator.setLayoutParams(lp);}
+    if(!Motion.isPillRunning(pillIndicator)&&(widthChanged||r-l!=or-ol)){
+     if(activeTab>=0&&activeTab<3){
+      pillIndicator.setTranslationX(activeTab*tabW);
+      pillIndicator.setAlpha(1f);pillIndicator.setScaleX(1f);pillIndicator.setScaleY(1f);
+     }else if(activeTab==3){
+      pillIndicator.setAlpha(0f);
+     }
+    }
+   }
+  });
+ }
+ void updateTabBar(int newTab,boolean animate){
+  if(tabBar==null||pillTabs==null||pillIndicator==null)return;
+  String[] names={"Calls","Contacts","Keypad"};
+  for(int i=0;i<3;i++){
+   if(tabItems[i]==null)continue;
+   boolean selected=(i==newTab);
+   int color=selected?blue:white;
+   tabItems[i].setSelected(selected);
+   tabIcons[i].setImageDrawable(new Glyph(names[i],color,dp(22)));
+   tabLabels[i].setTextColor(color);
+  }
+  if(searchBtn!=null){
+   boolean s=(newTab==3);
+   searchBtn.setImageDrawable(new Glyph("Search",s?blue:white,dp(22)));
+   searchBtn.setBackground(glass(s?highlight:surface));
+   if(animate&&s)Motion.bounceIcon(searchBtn);
+  }
+  int tabW=pillTabs.getWidth()/3;
+  if(newTab<3){
+   if(tabW>0){
+    var lp=pillIndicator.getLayoutParams();
+    if(lp.width!=tabW){lp.width=tabW;pillIndicator.setLayoutParams(lp);}
+    Motion.liquidPill(pillIndicator,newTab*tabW,animate);
+   }
+   if(animate&&tabIcons[newTab]!=null)Motion.bounceIcon(tabIcons[newTab]);
+  }else{
+   Motion.hidePill(pillIndicator,animate);
+  }
+ }
+ void updateKeypadSub(String line){
+  if(keypadSub==null)return;
+  if(line.startsWith("match\t")){
+   String[] f=line.split("\t",-1);
+   String cname=f.length>1?f[1]:"";
+   String cnum=f.length>2?f[2]:"";
+   boolean exact=f.length>3&&f[3].equals("1");
+   String ckey=f.length>4?f[4]:"";
+   String formatted=android.telephony.PhoneNumberUtils.formatNumber(cnum,Locale.getDefault().getCountry());
+   if(formatted==null||formatted.isBlank())formatted=cnum;
+   keypadSub.setText(exact?cname:cname+"  ·  "+formatted);
+   keypadSub.setTextColor(blue);
+   keypadSub.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+   Motion.attachPress(keypadSub,0.92f,0.78f);
+   keypadSub.setOnClickListener(v->{
+    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+    if(exact)p.showDetails(new String[]{"contact",cname,cnum,cnum,ckey});
+    else p.dispatch("set:"+cnum);
+   });
+   Motion.toggleSpring(keypadSub,true);
+  }else if(line.startsWith("link\t")){
+   keypadSub.setText("Add to Contacts");
+   keypadSub.setTextColor(blue);
+   keypadSub.setTypeface(Typeface.DEFAULT);
+   Motion.attachPress(keypadSub,0.92f,0.78f);
+   keypadSub.setOnClickListener(v->{
+    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+    p.dispatch("add");
+   });
+   Motion.toggleSpring(keypadSub,true);
+  }else{
+   Motion.toggleSpring(keypadSub,false);
+  }
  }
  void menu(View anchor,String current){
   var panel=new LinearLayout(p);panel.setOrientation(1);panel.setPadding(dp(9),dp(8),dp(9),dp(8));
+  panel.setAlpha(0f);panel.setScaleX(0.84f);panel.setScaleY(0.84f);
   var popup=new PopupWindow(panel,dp(220),-2,true);
+  popup.setAnimationStyle(0);
   popup.setBackgroundDrawable(rounded(surface,26));popup.setOutsideTouchable(true);popup.setElevation(dp(16));
   for(String option:new String[]{"Calls","Missed","Unknown"}){
    int index=option.equals("Calls")?0:option.equals("Missed")?1:2;
    var item=label((current.equals(option)?"✓   ":"     ")+(index==2?"Unknown Callers":option),17,white);
    item.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);item.setPadding(dp(10),0,0,0);
    if(current.equals(option))item.setBackground(rounded(highlight,18));
-   item.setOnClickListener(v->{popup.dismiss();p.dispatch("filter:"+index);});panel.addView(item,-1,dp(48));
+   Motion.attachRow(item,highlight,dp(16));
+   item.setOnClickListener(v->{
+    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+    Motion.springPopOut(panel,()->{popup.dismiss();p.dispatch("filter:"+index);});
+   });
+   panel.addView(item,-1,dp(48));
   }
   popup.showAsDropDown(anchor,0,dp(6),Gravity.END);
+  panel.post(()->Motion.springPopIn(panel));
  }
  View avatar(String name,int size){
   String[] words=name.trim().split("\\s+");
@@ -209,7 +478,8 @@ class Ui {
    var box=new LinearLayout(p);box.setOrientation(1);box.setGravity(17);
    box.addView(avatar(f[1],52),dp(52),dp(52));
    box.addView(label(f[1].split(" ")[0],13,white),dp(68),dp(26));
-   box.setOnClickListener(v->p.showDetails(f));strip.addView(box,dp(72),dp(86));
+   Motion.attachPress(box,0.89f,0.82f);
+   box.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.showDetails(f);});strip.addView(box,dp(72),dp(86));
   }
   return sc;
  }
@@ -221,7 +491,8 @@ class Ui {
   name.setGravity(Gravity.START);box.addView(name,-1,dp(24));
   var detail=label(f[3],14,grey);detail.setGravity(Gravity.START);box.addView(detail,-1,dp(21));
   r.addView(box,new LinearLayout.LayoutParams(0,-2,1));
-  r.setOnClickListener(v->p.showDetails(f));
+  Motion.attachRow(r,highlight,dp(16));
+  r.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.showDetails(f);});
   if(!f[2].isEmpty()){
    var call=image("Calls","Call "+f[1],16,white);call.setBackground(glass(surface));
    bind(call,"call:"+f[2]);r.addView(call,dp(40),dp(40));
@@ -260,7 +531,7 @@ class Ui {
  }
  View row(String line){
   if(line.startsWith("control\t"))return controls(line);
-  if(line.startsWith("tab\t")||line.startsWith("selected\t"))return bar(line);
+  if(line.startsWith("tab\t")||line.startsWith("selected\t"))return tabBar;
   if(line.startsWith("favorites|"))return favorites(line);
   if(line.startsWith("contact\t")||line.startsWith("person\t")||line.startsWith("miss\t"))return contact(line.split("\t",-1));
   var r=new LinearLayout(p);r.setGravity(17);
@@ -276,7 +547,10 @@ class Ui {
    if(f.length>2){
     var button=image(f[4],f[4].equals("menu")?"Filter calls":"Add contact",18,white);
     button.setBackground(glass(surface));button.setElevation(dp(3));
-    if(f[4].equals("menu"))button.setOnClickListener(v->menu(v,f[3]));else bind(button,f[4]);
+    if(f[4].equals("menu")){
+     Motion.attachPress(button,0.88f,0.78f);
+     button.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);menu(v,f[3]);});
+    }else bind(button,f[4]);
     r.addView(button,dp(46),dp(46));
    }
    return r;
@@ -290,8 +564,55 @@ class Ui {
     case "section":
      v.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);v.setTypeface(Typeface.DEFAULT_BOLD);v.setTextSize(22);h=46;break;
     case "center":
-     digits=text;v.setTextSize(text.length()>13?22:32);v.setEllipsize(TextUtils.TruncateAt.START);h=52;break;
+     digits=text;h=52;
+     if(buildingKeypad){
+      var ed=new EditText(p);
+      ed.setShowSoftInputOnFocus(false);
+      ed.setBackground(null);
+      ed.setSingleLine(true);
+      ed.setGravity(Gravity.CENTER);
+      ed.setTextColor(white);
+      ed.setTextSize(text.length()>13?22:32);
+      ed.setText(text);
+      ed.setSelection(text.length());
+      ed.setCursorVisible(true);
+      ed.setPadding(dp(8),0,dp(8),0);
+      ed.addTextChangedListener(new TextWatcher(){
+       public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+       public void onTextChanged(CharSequence s,int a,int b,int c){}
+       public void afterTextChanged(Editable s){
+        if(syncingDigits)return;
+        String raw=s.toString();
+        String cleaned=raw.replaceAll("[^0-9+*#]","");
+        if(!cleaned.equals(raw)){
+         syncingDigits=true;
+         ed.setText(cleaned);
+         ed.setSelection(cleaned.length());
+         syncingDigits=false;
+        }
+        digits=cleaned;
+        p.dispatch("set:"+cleaned);
+       }
+      });
+      keypadDigits=ed;
+      control=ed;
+     }else{
+      v.setTextSize(text.length()>13?22:32);v.setEllipsize(TextUtils.TruncateAt.START);
+     }
+     break;
+    case "match":
+     if(buildingKeypad){
+      keypadSub=v;h=32;action="";
+      updateKeypadSub(line);
+      break;
+     }
+     break;
     case "caption":
+     if(buildingKeypad){
+      keypadSub=v;h=32;action="";
+      v.setVisibility(View.INVISIBLE);v.setAlpha(0f);v.setScaleX(0.85f);v.setScaleY(0.85f);
+      break;
+     }
      v.setTextColor(active?0xdfffffff:grey);h=32;
      if(active&&text.equals("Connected")&&Telecom.instance!=null&&Telecom.instance.primary!=null){
       long since=Telecom.instance.primary.getDetails().getConnectTimeMillis();
@@ -302,7 +623,13 @@ class Ui {
       }
      }
      break;
-    case "link":v.setTextColor(blue);h=32;break;
+    case "link":
+     v.setTextColor(blue);h=32;
+     if(buildingKeypad&&action.equals("add")){
+      keypadSub=v;action="";
+      updateKeypadSub(line);
+     }
+     break;
     case "digit":case "green":case "red":case "erase":case "blank":
      h=w=diameter;
      weight=0;margin=0;
@@ -318,15 +645,20 @@ class Ui {
        sub.setLetterSpacing(0);box.addView(sub,-1,dp(12));
       }
       box.setContentDescription(text+" "+f[3]);control=box;
+      Motion.attachKey(box,dark||active?0xffffffff:0xff000000,dp(diameter));
+      box.setTag("key");
       if(action.equals("key:0"))box.setOnLongClickListener(view->{p.dispatch("key:+");return true;});
      }else if(kind.equals("green")||kind.equals("red")){
       control=image(action,text,Math.round(w*.47f),Color.WHITE);
       control.setBackground(glass(kind.equals("green")?0xff21c75a:0xffff3930));
 
      }else if(kind.equals("erase")){
-      if(digits.isEmpty()){control=new Space(p);break;}
       control=image("del","Delete digit",22,white);
       control.setOnLongClickListener(view->{p.dispatch("clear");return true;});
+      if(digits.isEmpty()){
+       control.setVisibility(View.INVISIBLE);control.setAlpha(0f);control.setScaleX(0.85f);control.setScaleY(0.85f);
+      }
+      if(buildingKeypad)keypadErase=control;
      }
      break;
    }

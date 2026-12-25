@@ -1,9 +1,13 @@
 package dev.ad.phone;
 import android.app.*;
 import android.content.*;
+import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.net.Uri;
 import android.provider.ContactsContract;
 import android.provider.ContactsContract.*;
+import android.provider.ContactsContract.CommonDataKinds.Phone;
 import android.provider.ContactsContract.CommonDataKinds.StructuredName;
 import android.telephony.PhoneNumberUtils;
 import android.text.InputType;
@@ -13,37 +17,49 @@ import java.util.*;
 import static android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE;
 
 final class ContactEdit extends Dialog {
- record Field(long id,long raw,String value,long version,boolean readOnly){}
+ record Field(long id,long raw,String value,long version,boolean readOnly,String mime){}
  record Entry(Field name,Field phone){}
- final Phone p;
+ final dev.ad.phone.Phone p;
  final Ui u;
+ final ScrollView scroll;
  final EditText name,number;
  final TextView done;
  final String lookup;
  Entry entry;
- boolean saving;
- ContactEdit(Phone phone,String key,String title,String digits){
+ boolean saving,closing;
+ ContactEdit(dev.ad.phone.Phone phone,String key,String title,String digits){
   super(phone,phone.ui.dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
   p=phone;u=p.ui;lookup=key;
-  var scroll=new ScrollView(p);scroll.setBackgroundColor(u.dark?0xff111116:0xfff2f2f7);
+  if(getWindow()!=null){
+   getWindow().setWindowAnimations(0);
+   getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+  }
+  scroll=new ScrollView(p);scroll.setBackgroundColor(u.dark?0xff111116:0xfff2f2f7);
   scroll.setOnApplyWindowInsetsListener((v,w)->{
    var in=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime()|WindowInsets.Type.displayCutout());
    v.setPadding(in.left+u.dp(16),in.top+u.dp(12),in.right+u.dp(16),in.bottom);return w;
   });
   var body=new LinearLayout(p);body.setOrientation(1);body.setGravity(Gravity.CENTER_HORIZONTAL);
   var top=new LinearLayout(p);
-  var cancel=u.label("Cancel",16,u.white);cancel.setBackground(u.glass(u.surface));cancel.setOnClickListener(v->dismiss());
+  var cancel=u.label("Cancel",16,u.white);cancel.setBackground(u.glass(u.surface));
+  Motion.attachPress(cancel,0.90f,0.78f);
+  cancel.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);closeAnimated();});
   top.addView(cancel,u.dp(80),u.dp(46));
   var heading=u.label(key.isEmpty()?"New Contact":"Edit Contact",17,u.white);heading.setTypeface(Typeface.DEFAULT_BOLD);
   top.addView(heading,new LinearLayout.LayoutParams(0,u.dp(46),1));
-  done=u.label("Done",16,0xffffffff);done.setBackground(u.rounded(0xff007aff,25));done.setOnClickListener(v->save());
+  done=u.label("Done",16,0xffffffff);done.setBackground(u.rounded(0xff007aff,25));
+  Motion.attachPress(done,0.90f,0.80f);
+  done.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);save();});
   top.addView(done,u.dp(72),u.dp(46));body.addView(top,-1,-2);
   var avatar=u.avatar(title.isBlank()?"?":title,92);
   var lp=new LinearLayout.LayoutParams(u.dp(92),u.dp(92));lp.setMargins(0,u.dp(30),0,u.dp(25));body.addView(avatar,lp);
   name=field(body,"Full name",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
   number=field(body,"Phone number",InputType.TYPE_CLASS_PHONE);
   name.setText(title.equals(digits)?"":title);number.setText(digits);
-  scroll.addView(body);setContentView(scroll);
+  scroll.addView(body);
+  scroll.setAlpha(0f);
+  setContentView(scroll);
+  scroll.post(()->Motion.enterSheet(scroll,u.dp(110)));
   if(!key.isEmpty()){
    enabled(false);
    Posters.worker.execute(()->{
@@ -53,65 +69,131 @@ final class ContactEdit extends Dialog {
       if(!isShowing())return;
       entry=found;
       if(found.name()!=null)name.setText(found.name().value());
-      number.setText(found.phone().value());enabled(true);
-      name.setEnabled(found.name()==null||!found.name().readOnly());
-      number.setEnabled(!found.phone().readOnly());
+      if(found.phone()!=null)number.setText(found.phone().value());
+      enabled(true);
      });
-    }catch(Exception e){p.runOnUiThread(()->{if(isShowing()){dismiss();p.message("This number is read-only or no longer available.");}});}
+    }catch(Exception e){
+     p.runOnUiThread(()->{
+      if(!isShowing())return;
+      entry=new Entry(null,null);
+      enabled(true);
+     });
+    }
    });
   }
  }
+ void closeAnimated(){
+  if(closing)return;
+  closing=true;
+  Motion.exitSheet(scroll,u.dp(110),super::dismiss);
+ }
+ public void onBackPressed(){closeAnimated();}
  EditText field(LinearLayout body,String label,int type){
   var box=new LinearLayout(p);box.setOrientation(1);box.setBackground(u.rounded(u.surface,18));
   box.setPadding(u.dp(16),u.dp(12),u.dp(16),u.dp(4));
   var caption=u.label(label,14,u.grey);caption.setGravity(Gravity.START);box.addView(caption,-1,-2);
   var input=new EditText(p);input.setSingleLine();input.setInputType(type);input.setBackground(null);
   input.setTextColor(u.white);input.setTextSize(18);input.setPadding(0,0,0,0);input.setContentDescription(label);
+  input.setOnFocusChangeListener((v,focused)->Motion.springScale(box,focused?1.018f:1f,Motion.STIFF_ROW,0.75f));
   box.addView(input,-1,u.dp(48));var lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=u.dp(12);body.addView(box,lp);
   return input;
  }
  void enabled(boolean yes){
   done.setEnabled(yes);done.setAlpha(yes?1:.45f);name.setEnabled(yes);number.setEnabled(yes);
  }
+ static String digitsOnly(String s){
+  return s==null?"":s.replaceAll("[^0-9]","");
+ }
+ static long resolveContactId(Context ctx,String key){
+  if(key==null||key.isBlank())return -1;
+  try(var c=ctx.getContentResolver().query(
+    Uri.withAppendedPath(Contacts.CONTENT_LOOKUP_URI,Uri.encode(key)),
+    new String[]{Contacts._ID},null,null,null)){
+   if(c!=null&&c.moveToFirst())return c.getLong(0);
+  }catch(RuntimeException ignored){}
+  return -1;
+ }
  static Entry load(Context ctx,String key,String digits){
-  List<Field> names=new ArrayList<>();Field selected=null;
+  long contactId=resolveContactId(ctx,key);
+  String selection=contactId>=0
+    ? Data.CONTACT_ID+"=? AND "+Data.MIMETYPE+" IN (?,?)"
+    : Data.LOOKUP_KEY+"=? AND "+Data.MIMETYPE+" IN (?,?)";
+  String[] args=contactId>=0
+    ? new String[]{Long.toString(contactId),StructuredName.CONTENT_ITEM_TYPE,CONTENT_ITEM_TYPE}
+    : new String[]{key,StructuredName.CONTENT_ITEM_TYPE,CONTENT_ITEM_TYPE};
+  List<Field> names=new ArrayList<>();
+  List<Field> phones=new ArrayList<>();
   try(var c=ctx.getContentResolver().query(Data.CONTENT_URI,
     new String[]{Data._ID,Data.RAW_CONTACT_ID,Data.DATA1,Data.DATA_VERSION,Data.IS_READ_ONLY,Data.MIMETYPE},
-    Data.LOOKUP_KEY+"=? AND "+Data.MIMETYPE+" IN (?,?)",new String[]{key,StructuredName.CONTENT_ITEM_TYPE,CONTENT_ITEM_TYPE},null)){
+    selection,args,null)){
    while(c!=null&&c.moveToNext()){
-    Field f=new Field(c.getLong(0),c.getLong(1),Objects.toString(c.getString(2),""),c.getLong(3),c.getInt(4)!=0);
-    if(StructuredName.CONTENT_ITEM_TYPE.equals(c.getString(5)))names.add(f);
-    else if(PhoneNumberUtils.compare(ctx,f.value(),digits)&&
-      (selected==null||selected.readOnly()&&!f.readOnly()))selected=f;
+    String mime=c.getString(5);
+    Field f=new Field(c.getLong(0),c.getLong(1),Objects.toString(c.getString(2),""),c.getLong(3),c.getInt(4)!=0,mime);
+    if(StructuredName.CONTENT_ITEM_TYPE.equals(mime))names.add(f);
+    else phones.add(f);
    }
   }
-  if(selected==null)throw new IllegalStateException();
+  String targetDigits=digitsOnly(digits);
+  Field selected=null;
+  for(Field f:phones){
+   boolean match=PhoneNumberUtils.compare(ctx,f.value(),digits)||(!targetDigits.isEmpty()&&targetDigits.equals(digitsOnly(f.value())));
+   if(match&&!f.readOnly()){selected=f;break;}
+   if(match&&selected==null)selected=f;
+  }
+  if(selected==null||selected.readOnly()){
+   for(Field f:phones){
+    if(!f.readOnly()){selected=f;break;}
+   }
+  }
+  if(selected==null||selected.readOnly()){
+   return new Entry(null,null);
+  }
   Field match=null;
-  for(Field f:names)if(f.raw()==selected.raw()){match=f;break;}
-  if(selected.readOnly()&&(match==null||match.readOnly()))throw new IllegalStateException();
+  for(Field f:names){
+   if(f.raw()==selected.raw()&&!f.readOnly()){match=f;break;}
+  }
+  if(match==null){
+   for(Field f:names){
+    if(!f.readOnly()){match=f;break;}
+   }
+  }
   return new Entry(match,selected);
  }
  static ContentProviderOperation update(Field field,String value){
-  if(field.readOnly())throw new IllegalStateException();
-  return ContentProviderOperation.newUpdate(ContentUris.withAppendedId(Data.CONTENT_URI,field.id()))
-    .withSelection(Data.DATA_VERSION+"=?",new String[]{Long.toString(field.version())})
-    .withValue(Data.DATA1,value).withExpectedCount(1).build();
+  var op=ContentProviderOperation.newUpdate(ContentUris.withAppendedId(Data.CONTENT_URI,field.id()))
+    .withValue(Data.DATA1,value);
+  if(CONTENT_ITEM_TYPE.equals(field.mime())){
+   op.withValue(Phone.NORMALIZED_NUMBER,null);
+  }else if(StructuredName.CONTENT_ITEM_TYPE.equals(field.mime())){
+   op.withValue(StructuredName.GIVEN_NAME,null)
+     .withValue(StructuredName.FAMILY_NAME,null)
+     .withValue(StructuredName.MIDDLE_NAME,null);
+  }
+  return op.build();
  }
  static ArrayList<ContentProviderOperation> changes(Entry entry,String full,String phone){
   ArrayList<ContentProviderOperation> ops=new ArrayList<>();
-  if(entry==null)ops.add(ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
-    .withValue(RawContacts.ACCOUNT_NAME,null).withValue(RawContacts.ACCOUNT_TYPE,null).build());
-  if(entry==null||entry.name()==null){
-   var op=ContentProviderOperation.newInsert(Data.CONTENT_URI).withValue(Data.MIMETYPE,StructuredName.CONTENT_ITEM_TYPE)
-     .withValue(StructuredName.DISPLAY_NAME,full);
-   if(entry==null)op.withValueBackReference(Data.RAW_CONTACT_ID,0);
-   else op.withValue(Data.RAW_CONTACT_ID,entry.phone().raw());
-   ops.add(op.build());
-  }else if(!full.equals(entry.name().value()))ops.add(update(entry.name(),full));
-  if(entry==null)ops.add(ContentProviderOperation.newInsert(Data.CONTENT_URI).withValueBackReference(Data.RAW_CONTACT_ID,0)
-   .withValue(Data.MIMETYPE,CONTENT_ITEM_TYPE).withValue(Data.DATA1,phone)
-   .withValue(Data.DATA2,CommonDataKinds.Phone.TYPE_MOBILE).build());
-  else if(!phone.equals(entry.phone().value()))ops.add(update(entry.phone(),phone));
+  if(entry==null||entry.phone()==null){
+   ops.add(ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
+     .withValue(RawContacts.ACCOUNT_NAME,null).withValue(RawContacts.ACCOUNT_TYPE,null).build());
+   ops.add(ContentProviderOperation.newInsert(Data.CONTENT_URI).withValueBackReference(Data.RAW_CONTACT_ID,0)
+     .withValue(Data.MIMETYPE,StructuredName.CONTENT_ITEM_TYPE).withValue(StructuredName.DISPLAY_NAME,full).build());
+   ops.add(ContentProviderOperation.newInsert(Data.CONTENT_URI).withValueBackReference(Data.RAW_CONTACT_ID,0)
+     .withValue(Data.MIMETYPE,CONTENT_ITEM_TYPE).withValue(Data.DATA1,phone)
+     .withValue(Data.DATA2,Phone.TYPE_MOBILE).build());
+   return ops;
+  }
+  if(entry.name()==null){
+   ops.add(ContentProviderOperation.newInsert(Data.CONTENT_URI)
+     .withValue(Data.RAW_CONTACT_ID,entry.phone().raw())
+     .withValue(Data.MIMETYPE,StructuredName.CONTENT_ITEM_TYPE)
+     .withValue(StructuredName.DISPLAY_NAME,full).build());
+  }else if(!full.equals(entry.name().value())){
+   ops.add(update(entry.name(),full));
+  }
+  if(!phone.equals(entry.phone().value())){
+   ops.add(update(entry.phone(),phone));
+  }
   return ops;
  }
  void save(){

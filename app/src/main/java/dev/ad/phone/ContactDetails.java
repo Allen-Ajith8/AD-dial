@@ -2,24 +2,38 @@ package dev.ad.phone;
 import android.app.Dialog;
 import android.content.*;
 import android.graphics.*;
-import android.net.Uri;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
-
+import android.net.Uri;
+import android.provider.CallLog;
+import android.provider.ContactsContract.Contacts;
+import android.provider.ContactsContract.CommonDataKinds;
 import android.telephony.PhoneNumberUtils;
+import android.text.format.DateUtils;
 import android.view.*;
 import android.widget.*;
+import java.util.*;
 
 final class ContactDetails extends Dialog {
- final Phone p;
+ record PhoneEntry(String raw,String formatted,String label){}
+ record CallEntry(int type,long date,long duration){}
+
+ final dev.ad.phone.Phone p;
  final Ui u;
  final String name,number;
- final LinearLayout body,options;
+ final LinearLayout page,body,phonesSlot,posterSlot,recentsSlot,actionsSlot;
+ boolean closing,starred;
+ String resolvedId="";
 
- ContactDetails(Phone phone,String[] row){
+ ContactDetails(dev.ad.phone.Phone phone,String[] row){
   super(phone,phone.ui.dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
   p=phone;u=p.ui;
   name=row[1].isBlank()?"Unknown caller":row[1];number=row[2];
-  LinearLayout page=column();
+  if(getWindow()!=null){
+   getWindow().setWindowAnimations(0);
+   getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+  }
+  page=column();
   GradientDrawable wash=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,u.dark?
     new int[]{0xff536781,0xff35445b,0xff171f2c,0xff0d1017}:
     new int[]{0xffc3d8ef,0xffdce8f6,0xffedf1f8,0xfff3f4f9});
@@ -32,40 +46,40 @@ final class ContactDetails extends Dialog {
   });
   var toolbar=new LinearLayout(p);toolbar.setGravity(Gravity.CENTER_VERTICAL);
   var back=u.image("back","Back",21,u.white);
-  back.setBackground(u.glass(tint()));back.setOnClickListener(v->dismiss());
+  back.setBackground(u.glass(tint()));Motion.attachPress(back,0.88f,0.78f);
+  back.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);closeAnimated();});
   toolbar.addView(back,u.dp(46),u.dp(46));
   toolbar.addView(new Space(p),new LinearLayout.LayoutParams(0,1,1));
   var editContact=u.label("Edit",16,u.white);editContact.setBackground(u.glass(tint()));
+  Motion.attachPress(editContact,0.90f,0.78f);
   editContact.setVisibility(View.INVISIBLE);toolbar.addView(editContact,u.dp(74),u.dp(44));
   page.addView(toolbar,-1,-2);
-  var scroll=new ScrollView(p);
+
+  var scroll=new ScrollView(p);scroll.setVerticalScrollBarEnabled(false);
   body=column();body.setGravity(Gravity.CENTER_HORIZONTAL);
-  body.setPadding(0,u.dp(2),0,u.dp(24));
+  body.setPadding(0,u.dp(6),0,u.dp(28));
   scroll.addView(body);page.addView(scroll,-1,-1);
+  page.setAlpha(0f);
   setContentView(page);
-  var avatar=u.avatar(name,106);
-  body.addView(avatar,u.dp(106),u.dp(106));
-  var title=u.label(name,32,u.white);title.setTypeface(Typeface.create(Typeface.SANS_SERIF,600,false));title.setLetterSpacing(-.025f);
-  title.setSingleLine(false);title.setMaxLines(3);title.setPadding(0,u.dp(12),0,u.dp(16));
+  page.post(()->Motion.pushInRight(page,page.getWidth()>0?page.getWidth():u.dp(360)));
+
+  var avatar=u.avatar(name,112);
+  body.addView(avatar,u.dp(112),u.dp(112));
+  var title=u.label(name,34,u.white);
+  title.setTypeface(Typeface.create(Typeface.SANS_SERIF,600,false));
+  title.setLetterSpacing(-.025f);
+  title.setSingleLine(false);title.setMaxLines(3);
+  title.setPadding(0,u.dp(14),0,u.dp(18));
   body.addView(title,-1,-2);
+
   if(!number.isBlank()){
    var actions=new LinearLayout(p);
-   var call=quick("Calls","call");call.setOnClickListener(v->{dismiss();p.dispatch("call:"+number);});
-   var message=quick("message","message");message.setOnClickListener(v->open(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null))));
+   var call=quick("Calls","call");
+   call.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);dismiss();p.dispatch("call:"+number);});
+   var message=quick("message","message");
+   message.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);openSms(number);});
    var share=quick("share","share");
-   share.setOnClickListener(v->{
-    var menu=new PopupMenu(p,v,Gravity.END);
-    menu.getMenu().add(0,1,0,"Share as text");
-    menu.getMenu().add(0,2,1,"Share as vCard");
-    menu.setOnMenuItemClickListener(item->{
-     try{
-      var send=CardShare.create(p,name,number,item.getItemId()==2);
-      open(Intent.createChooser(send,"Share contact"));
-     }catch(java.io.IOException e){p.message("Couldn’t create contact file.");}
-     return true;
-    });
-    menu.show();
-   });
+   share.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);showShareMenu(v);});
    for(var action:new View[]{message,call,share}){
     var lp=new LinearLayout.LayoutParams(0,u.dp(64),1);
     if(actions.getChildCount()>0)lp.leftMargin=u.dp(9);
@@ -73,57 +87,289 @@ final class ContactDetails extends Dialog {
    }
    body.addView(actions,-1,-2);
   }
-  options=column();body.addView(options,-1,-2);
-  if(!number.isBlank())card("phone",number);
-  String snapshot=p.data;
-  String key=row.length>4?row[4]:"";
-  if(number.isEmpty()){
-   card("Recent call",row[3]);
+
+  posterSlot=column();body.addView(posterSlot,-1,-2);
+  phonesSlot=column();body.addView(phonesSlot,-1,-2);
+  recentsSlot=column();body.addView(recentsSlot,-1,-2);
+  actionsSlot=column();body.addView(actionsSlot,-1,-2);
+
+  if(!number.isBlank()){
+   renderPhones(List.of(new PhoneEntry(number,formatPhone(number),"mobile")));
+   renderBottomActions();
+  }else{
+   var card=card();
+   card.addView(sectionHeader("Recent call"));
+   var text=u.label(row[3],16,u.white);text.setGravity(Gravity.START);
+   text.setPadding(u.dp(16),u.dp(4),u.dp(16),u.dp(14));
+   card.addView(text,-1,-2);
+   recentsSlot.addView(card,topMargin(14));
    return;
   }
+
+  String key=row.length>4?row[4]:"";
+  boolean canCallLog=p.granted(android.Manifest.permission.READ_CALL_LOG);
   Posters.worker.execute(()->{
    String id=key.isBlank()?Posters.lookup(p,number):key;
    var photo=Posters.read(p,id);
-   StringBuilder history=new StringBuilder();
-   for(String line:snapshot.split("\n")){
-    if(!line.startsWith("R\t"))continue;
-    String[] f=line.split("\t",-1);
-    if(f.length<5||f[2].isBlank()||!PhoneNumberUtils.compare(p,number,f[2]))continue;
-    if(history.length()>0)history.append("\n");
-    history.append(switch(f[3]){
-     case "1"->"Incoming";case "2"->"Outgoing";case "3"->"Missed";
-     case "4"->"Voicemail";case "5"->"Declined";case "6"->"Blocked";default->"Call";
-    }).append("  ·  ").append(f[4]);
+   long contactId=ContactEdit.resolveContactId(p,id);
+   boolean isStarred=false;
+   List<PhoneEntry> phones=new ArrayList<>();
+   if(contactId>=0){
+    try(var c=p.getContentResolver().query(
+      ContentUris.withAppendedId(Contacts.CONTENT_URI,contactId),
+      new String[]{Contacts.STARRED},null,null,null)){
+     if(c!=null&&c.moveToFirst())isStarred=c.getInt(0)!=0;
+    }catch(RuntimeException ignored){}
+    Set<String> seen=new HashSet<>();
+    try(var c=p.getContentResolver().query(
+      CommonDataKinds.Phone.CONTENT_URI,
+      new String[]{CommonDataKinds.Phone.NUMBER,CommonDataKinds.Phone.TYPE,CommonDataKinds.Phone.LABEL},
+      CommonDataKinds.Phone.CONTACT_ID+"=?",new String[]{Long.toString(contactId)},null)){
+     while(c!=null&&c.moveToNext()){
+      String raw=Core.safe(c.getString(0));
+      if(raw.isBlank()||!seen.add(ContactEdit.digitsOnly(raw)))continue;
+      CharSequence label=CommonDataKinds.Phone.getTypeLabel(p.getResources(),c.getInt(1),c.getString(2));
+      phones.add(new PhoneEntry(raw,formatPhone(raw),label.toString().toLowerCase(Locale.ROOT)));
+     }
+    }catch(RuntimeException ignored){}
    }
+   if(phones.isEmpty())phones.add(new PhoneEntry(number,formatPhone(number),"mobile"));
+
+   List<CallEntry> calls=new ArrayList<>();
+   if(canCallLog){
+    try(var c=p.getContentResolver().query(
+      CallLog.Calls.CONTENT_URI.buildUpon().appendQueryParameter("limit","200").build(),
+      new String[]{CallLog.Calls.NUMBER,CallLog.Calls.TYPE,CallLog.Calls.DATE,CallLog.Calls.DURATION,CallLog.Calls.NUMBER_PRESENTATION},
+      null,null,CallLog.Calls.DATE+" DESC")){
+     while(c!=null&&c.moveToNext()&&calls.size()<15){
+      if(c.getInt(4)!=1)continue;
+      String cn=Core.safe(c.getString(0));
+      if(cn.isBlank())continue;
+      boolean matches=false;
+      for(PhoneEntry pe:phones){
+       if(PhoneNumberUtils.compare(p,pe.raw(),cn)){matches=true;break;}
+      }
+      if(matches)calls.add(new CallEntry(c.getInt(1),c.getLong(2),c.getLong(3)));
+     }
+    }catch(RuntimeException ignored){}
+   }
+
+   boolean finalStarred=isStarred;
    p.runOnUiThread(()->{
     if(!isShowing()||p.isDestroyed())return;
+    resolvedId=id;
+    starred=finalStarred;
     if(photo!=null){
      var img=new ImageView(p);img.setImageBitmap(photo.image());img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-     img.setBackground(u.rounded(u.surface,53));img.setClipToOutline(true);
-     body.removeView(avatar);body.addView(img,0,new LinearLayout.LayoutParams(u.dp(106),u.dp(106)));
+     img.setBackground(u.rounded(u.surface,56));img.setClipToOutline(true);
+     body.removeView(avatar);body.addView(img,0,new LinearLayout.LayoutParams(u.dp(112),u.dp(112)));
     }
     if(!id.isBlank()){
      editContact.setVisibility(View.VISIBLE);
-     editContact.setOnClickListener(v->p.editContact(id,name,number));
+     editContact.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.editContact(id,name,phones.get(0).raw());});
     }
+    posterSlot.removeAllViews();
     var edit=new LinearLayout(p);edit.setGravity(Gravity.CENTER_VERTICAL);
     edit.setBackground(panel());edit.setPadding(u.dp(14),0,u.dp(12),0);
+    Motion.attachRow(edit,u.highlight,u.dp(21));
     edit.addView(u.image(id.isBlank()?"add":"Contacts",null,25,u.blue),u.dp(30),u.dp(36));
     var link=u.label(id.isBlank()?"Add to Contacts":"Contact Photo & Poster",16,u.white);
     link.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);link.setPadding(u.dp(10),0,0,0);
     edit.addView(link,new LinearLayout.LayoutParams(0,-1,1));
     edit.addView(u.image("next",null,15,u.grey),u.dp(18),u.dp(22));
     edit.setOnClickListener(v->{
+     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
      if(id.isBlank())p.editContact("",name,number);
      else p.editor.open(id,name);
     });
-    options.setPadding(0,u.dp(20),0,0);options.addView(edit,-1,u.dp(60));
-    if(history.length()>0)card("Recent calls",history.toString());
+    posterSlot.addView(edit,topMargin(20,u.dp(58)));
+
+    renderPhones(phones);
+    renderRecents(calls);
+    renderBottomActions();
    });
   });
  }
+
+ void renderPhones(List<PhoneEntry> phones){
+  phonesSlot.removeAllViews();
+  var card=card();
+  for(int i=0;i<phones.size();i++){
+   if(i>0)card.addView(divider());
+   PhoneEntry pe=phones.get(i);
+   var row=column();row.setPadding(u.dp(16),u.dp(12),u.dp(16),u.dp(12));
+   Motion.attachRow(row,u.highlight,u.dp(i==0||i==phones.size()-1?18:6));
+   var typeLabel=u.label(pe.label(),13,u.grey);typeLabel.setGravity(Gravity.START);
+   row.addView(typeLabel,-1,-2);
+   var numText=u.label(pe.formatted(),18,u.blue);numText.setGravity(Gravity.START);
+   numText.setPadding(0,u.dp(3),0,0);
+   row.addView(numText,-1,-2);
+   row.setOnClickListener(v->{
+    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+    dismiss();p.dispatch("call:"+pe.raw());
+   });
+   row.setOnLongClickListener(v->{
+    v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+    var cm=p.getSystemService(ClipboardManager.class);
+    cm.setPrimaryClip(ClipData.newPlainText("Phone number",pe.raw()));
+    p.message("Copied number");
+    return true;
+   });
+   card.addView(row,-1,-2);
+  }
+  phonesSlot.addView(card,topMargin(14));
+ }
+
+ void renderRecents(List<CallEntry> calls){
+  recentsSlot.removeAllViews();
+  if(calls.isEmpty())return;
+  var card=card();
+  card.addView(sectionHeader("Recents"));
+  for(CallEntry ce:calls){
+   card.addView(divider());
+   var row=new LinearLayout(p);row.setGravity(Gravity.CENTER_VERTICAL);
+   row.setPadding(u.dp(16),u.dp(11),u.dp(16),u.dp(11));
+   var left=column();
+   var when=u.label(formatCallTime(ce.date()),15,u.white);
+   when.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+   when.setGravity(Gravity.START);
+   left.addView(when,-1,-2);
+   boolean missed=ce.type()==CallLog.Calls.MISSED_TYPE;
+   String kind=switch(ce.type()){
+    case CallLog.Calls.INCOMING_TYPE -> "↙  Incoming Call";
+    case CallLog.Calls.OUTGOING_TYPE -> "↗  Outgoing Call";
+    case CallLog.Calls.MISSED_TYPE -> "Missed Call";
+    case CallLog.Calls.VOICEMAIL_TYPE -> "Voicemail";
+    case CallLog.Calls.REJECTED_TYPE -> "Declined";
+    case CallLog.Calls.BLOCKED_TYPE -> "Blocked";
+    default -> "Call";
+   };
+   var kindView=u.label(kind,13,missed?0xffff453a:u.grey);kindView.setGravity(Gravity.START);
+   kindView.setPadding(0,u.dp(2),0,0);
+   left.addView(kindView,-1,-2);
+   row.addView(left,new LinearLayout.LayoutParams(0,-2,1));
+   String dur=formatDuration(ce.duration());
+   if(!dur.isEmpty()){
+    var durView=u.label(dur,13,u.grey);durView.setGravity(Gravity.END);
+    row.addView(durView,-2,-2);
+   }
+   card.addView(row,-1,-2);
+  }
+  recentsSlot.addView(card,topMargin(14));
+ }
+
+ void renderBottomActions(){
+  actionsSlot.removeAllViews();
+  var card=card();
+  addActionRow(card,"Send Message",false,v->openSms(number));
+  card.addView(divider());
+  addActionRow(card,"Share Contact",false,this::showShareMenu);
+  if(!resolvedId.isBlank()){
+   card.addView(divider());
+   addActionRow(card,starred?"Remove from Favorites":"Add to Favorites",true,v->toggleFavorite());
+  }
+  actionsSlot.addView(card,topMargin(14));
+ }
+
+ void addActionRow(LinearLayout card,String title,boolean last,View.OnClickListener click){
+  var tv=u.label(title,16,u.blue);
+  tv.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+  tv.setPadding(u.dp(16),0,u.dp(16),0);
+  Motion.attachRow(tv,u.highlight,u.dp(last?18:8));
+  tv.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);click.onClick(v);});
+  card.addView(tv,-1,u.dp(50));
+ }
+
+ void toggleFavorite(){
+  if(!p.granted(android.Manifest.permission.WRITE_CONTACTS)){
+   p.requestPermissions(new String[]{android.Manifest.permission.WRITE_CONTACTS},72);
+   return;
+  }
+  boolean next=!starred;
+  String key=resolvedId;
+  Posters.worker.execute(()->{
+   long cid=ContactEdit.resolveContactId(p,key);
+   if(cid<0)return;
+   var values=new ContentValues();
+   values.put(Contacts.STARRED,next?1:0);
+   p.getContentResolver().update(ContentUris.withAppendedId(Contacts.CONTENT_URI,cid),values,null,null);
+   p.runOnUiThread(()->{
+    starred=next;
+    renderBottomActions();
+    p.reload();
+    p.message(next?"Added to Favorites":"Removed from Favorites");
+   });
+  });
+ }
+
+ String formatPhone(String raw){
+  if(raw==null||raw.isBlank())return "";
+  String f=PhoneNumberUtils.formatNumber(raw,Locale.getDefault().getCountry());
+  return f!=null&&!f.isBlank()?f:raw;
+ }
+
+ String formatCallTime(long millis){
+  String time=DateUtils.formatDateTime(p,millis,DateUtils.FORMAT_SHOW_TIME);
+  if(DateUtils.isToday(millis))return "Today, "+time;
+  if(DateUtils.isToday(millis+DateUtils.DAY_IN_MILLIS))return "Yesterday, "+time;
+  String day=DateUtils.formatDateTime(p,millis,DateUtils.FORMAT_SHOW_DATE|DateUtils.FORMAT_ABBREV_MONTH);
+  return day+", "+time;
+ }
+
+ static String formatDuration(long seconds){
+  if(seconds<=0)return "";
+  long h=seconds/3600,m=(seconds%3600)/60,s=seconds%60;
+  if(h>0)return String.format(Locale.ROOT,"%dh %02dm",h,m);
+  if(m>0)return String.format(Locale.ROOT,"%dm %02ds",m,s);
+  return s+"s";
+ }
+
+ void showShareMenu(View v){
+  var menu=new PopupMenu(p,v,Gravity.END);
+  menu.getMenu().add(0,1,0,"Share as text");
+  menu.getMenu().add(0,2,1,"Share as vCard");
+  menu.setOnMenuItemClickListener(item->{
+   try{
+    var send=CardShare.create(p,name,number,item.getItemId()==2);
+    open(Intent.createChooser(send,"Share contact"));
+   }catch(java.io.IOException e){p.message("Couldn’t create contact file.");}
+   return true;
+  });
+  menu.show();
+ }
+
+ void openSms(String num){
+  open(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("smsto",num,null)));
+ }
+
+ void closeAnimated(){
+  if(closing)return;
+  closing=true;
+  Motion.popOutRight(page,page.getWidth()>0?page.getWidth():u.dp(360),super::dismiss);
+ }
+ public void onBackPressed(){closeAnimated();}
  LinearLayout column(){
   var v=new LinearLayout(p);v.setOrientation(LinearLayout.VERTICAL);return v;
+ }
+ LinearLayout card(){
+  var c=column();c.setBackground(panel());return c;
+ }
+ TextView sectionHeader(String text){
+  var tv=u.label(text,14,u.grey);tv.setGravity(Gravity.START);
+  tv.setPadding(u.dp(16),u.dp(12),u.dp(16),u.dp(8));
+  return tv;
+ }
+ View divider(){
+  var v=new View(p);
+  v.setBackgroundColor(u.dark?0x24ffffff:0x1a000000);
+  var lp=new LinearLayout.LayoutParams(-1,Math.max(1,u.dp(1)/2));
+  lp.leftMargin=u.dp(16);
+  v.setLayoutParams(lp);
+  return v;
+ }
+ LinearLayout.LayoutParams topMargin(int dpVal){return topMargin(dpVal,-2);}
+ LinearLayout.LayoutParams topMargin(int dpVal,int height){
+  var lp=new LinearLayout.LayoutParams(-1,height);lp.topMargin=u.dp(dpVal);return lp;
  }
  void open(Intent intent){
   try{p.startActivity(intent);}catch(ActivityNotFoundException ex){p.message("No app available for this action");}
@@ -136,17 +382,9 @@ final class ContactDetails extends Dialog {
  View quick(String icon,String text){
   var box=column();box.setGravity(Gravity.CENTER);
   box.setBackground(panel());
+  Motion.attachPress(box,0.90f,0.78f);
   box.addView(u.image(icon,null,23,u.white),-1,u.dp(30));
   box.addView(u.label(text,13,u.white),-1,u.dp(21));
   return box;
- }
- void card(String heading,String value){
-  var card=column();card.setBackground(panel());
-  card.setPadding(u.dp(17),u.dp(13),u.dp(17),u.dp(13));
-  var label=u.label(heading,14,u.white);label.setGravity(Gravity.START);card.addView(label);
-  var text=u.label(value,17,heading.equals("phone")?u.blue:u.white);text.setSingleLine(false);text.setMaxLines(Integer.MAX_VALUE);
-  text.setGravity(Gravity.START);text.setPadding(0,u.dp(5),0,0);text.setLineSpacing(u.dp(6),1);
-  text.setTextIsSelectable(true);card.addView(text,-1,-2);
-  var lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=u.dp(14);body.addView(card,lp);
  }
 }
