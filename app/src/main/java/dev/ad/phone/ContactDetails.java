@@ -325,17 +325,16 @@ final class ContactDetails extends Dialog {
  }
 
  void showShareMenu(View v){
-  var menu=new PopupMenu(p,v,Gravity.END);
-  menu.getMenu().add(0,1,0,"Share as text");
-  menu.getMenu().add(0,2,1,"Share as vCard");
-  menu.setOnMenuItemClickListener(item->{
-   try{
-    var send=CardShare.create(p,name,number,item.getItemId()==2);
-    open(Intent.createChooser(send,"Share contact"));
-   }catch(java.io.IOException e){p.message("Couldn’t create contact file.");}
-   return true;
-  });
-  menu.show();
+  List<ActionSheet.Option> opts=List.of(
+    ActionSheet.Option.of("Share as text",()->shareAs(false)),
+    ActionSheet.Option.of("Share as vCard",()->shareAs(true)));
+  p.showSheet(new ActionSheet(p,"Share Contact",null,opts));
+ }
+ void shareAs(boolean vcard){
+  try{
+   var send=CardShare.create(p,name,number,vcard);
+   open(Intent.createChooser(send,"Share contact"));
+  }catch(java.io.IOException e){p.message("Couldn’t create contact file.");}
  }
 
  void openSms(String num){

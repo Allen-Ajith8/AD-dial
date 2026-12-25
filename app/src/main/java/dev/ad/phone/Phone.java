@@ -19,6 +19,13 @@ public class Phone extends Activity {
  PosterEditor editor;
  ContactDetails details;
  ContactEdit editing;
+ ActionSheet sheet;
+ void showSheet(ActionSheet next){
+  if(sheet!=null)sheet.dismiss();
+  sheet=next;
+  sheet.setOnDismissListener(d->{if(sheet==d)sheet=null;});
+  sheet.show();
+ }
  void editContact(String id,String name,String number){
   if(ui.active||editing!=null)return;
   editing=new ContactEdit(this,id,name,number);
@@ -32,6 +39,7 @@ public class Phone extends Activity {
   details.show();
  }
  protected void onDestroy(){
+  if(sheet!=null)sheet.dismiss();
   if(editing!=null)editing.dismiss();
   if(details!=null)details.dismiss();
   editor.close();
@@ -132,39 +140,41 @@ public class Phone extends Activity {
     case "more":{
      if(t==null||t.primary==null)return;
      Call selected=t.primary;
-     List<String> options=new ArrayList<>();
-     if(t.held()!=null)options.add("Swap");
-     if(!selected.getConferenceableCalls().isEmpty()||selected.getDetails().can(Call.Details.CAPABILITY_MERGE_CONFERENCE))options.add("Merge");
-     options.add("Minimize call");
+     List<ActionSheet.Option> options=new ArrayList<>();
+     if(t.held()!=null)options.add(ActionSheet.Option.of("Swap",()->{if(t.primary==selected)t.act("swap");}));
+     if(!selected.getConferenceableCalls().isEmpty()||selected.getDetails().can(Call.Details.CAPABILITY_MERGE_CONFERENCE))
+      options.add(ActionSheet.Option.of("Merge",()->{if(t.primary==selected)t.act("merge");}));
+     options.add(ActionSheet.Option.of("Minimize call",()->{if(t.primary==selected)moveTaskToBack(true);}));
      var details=selected.getDetails();
      String title=t.name();
      if(details.getHandlePresentation()==TelecomManager.PRESENTATION_ALLOWED&&details.getHandle()!=null){
       String n=details.getHandle().getSchemeSpecificPart();
       if(!title.equals(n))title+="\n"+n;
      }
-     new AlertDialog.Builder(this).setTitle(title).setItems(options.toArray(new String[0]),(d,i)->{
-      if(t.primary!=selected)return;
-      if(options.get(i).equals("Minimize call"))moveTaskToBack(true);
-      else t.act(options.get(i).toLowerCase(Locale.ROOT));
-     }).setNegativeButton("Cancel",null).show();return;
+     showSheet(new ActionSheet(this,title,null,options));return;
     }
     case "audio":
      if(t==null||t.getCallAudioState()==null)return;
      var audio=t.getCallAudioState();
-     List<String> names=new ArrayList<>();List<Integer> routes=new ArrayList<>();
+     List<ActionSheet.Option> audioOpts=new ArrayList<>();
      for(int route:new int[]{1,2,4,8})if((route&audio.getSupportedRouteMask())!=0){
-      names.add(switch(route){case 1->"Earpiece";case 2->"Bluetooth";case 4->"Headset";default->"Speaker";});routes.add(route);
+      String label=switch(route){case 1->"Earpiece";case 2->"Bluetooth";case 4->"Headset";default->"Speaker";};
+      int r=route;
+      audioOpts.add(ActionSheet.Option.of(label,route==audio.getRoute(),()->t.setAudioRoute(r)));
      }
-     new AlertDialog.Builder(this).setTitle("Audio").setItems(names.toArray(new String[0]),(d,i)->t.setAudioRoute(routes.get(i))).show();return;
+     showSheet(new ActionSheet(this,"Audio",null,audioOpts));return;
     case "sim":
      if(t==null||t.primary==null)return;
      Call call=t.primary;
      Bundle extras=call.getDetails().getIntentExtras();
      ArrayList<PhoneAccountHandle> accounts=extras==null?null:extras.getParcelableArrayList(Call.AVAILABLE_PHONE_ACCOUNTS,PhoneAccountHandle.class);
      if(accounts==null||accounts.isEmpty()){message("No available lines");return;}
-     String[] labels=new String[accounts.size()];
-     for(int i=0;i<labels.length;i++)labels[i]="SIM "+(i+1);
-     new AlertDialog.Builder(this).setTitle("Choose line").setItems(labels,(d,i)->call.phoneAccountSelected(accounts.get(i),false)).show();return;
+     List<ActionSheet.Option> simOpts=new ArrayList<>();
+     for(int i=0;i<accounts.size();i++){
+      PhoneAccountHandle handle=accounts.get(i);
+      simOpts.add(ActionSheet.Option.of("SIM "+(i+1),()->call.phoneAccountSelected(handle,false)));
+     }
+     showSheet(new ActionSheet(this,"Choose line",null,simOpts));return;
    }
    if(cmd.startsWith("call:")){
     if(!role()){dispatch("role");return;}
