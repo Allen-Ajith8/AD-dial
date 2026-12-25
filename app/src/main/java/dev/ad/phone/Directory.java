@@ -64,7 +64,7 @@ class Directory {
     if(c.getInt(2)!=0)result.append("F").append(line);
    }
   }catch(RuntimeException ignored){}
-  if(logs)try(var c=ctx.getContentResolver().query(CallLog.Calls.CONTENT_URI.buildUpon().appendQueryParameter("limit","150").build(),new String[]{"name","number","type","date","presentation"},null,null,"date DESC")){
+  if(logs)try(var c=ctx.getContentResolver().query(CallLog.Calls.CONTENT_URI.buildUpon().appendQueryParameter("limit","300").build(),new String[]{"name","number","type","date","presentation"},null,null,"date DESC")){
    while(c!=null&&c.moveToNext()){
     boolean allowed=c.getInt(4)==1;
     String n=allowed?Core.safe(c.getString(1)):"",name=allowed?Core.safe(c.getString(0)):"Private number";

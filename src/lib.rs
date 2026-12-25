@@ -19,30 +19,53 @@ fn number(s: &str) -> String {
 fn digits_only(s: &str) -> String {
     s.chars().filter(|c| c.is_ascii_digit()).collect()
 }
+fn t9_digits(s: &str) -> String {
+    s.chars()
+        .filter_map(|c| match c.to_ascii_lowercase() {
+            'a'..='c' => Some('2'),
+            'd'..='f' => Some('3'),
+            'g'..='i' => Some('4'),
+            'j'..='l' => Some('5'),
+            'm'..='o' => Some('6'),
+            'p'..='s' => Some('7'),
+            't'..='v' => Some('8'),
+            'w'..='z' => Some('9'),
+            _ => None,
+        })
+        .collect()
+}
 fn match_contact<'a>(typed: &str, lines: std::str::Lines<'a>) -> Option<(String, String, String, bool)> {
     let q = digits_only(typed);
     if q.is_empty() {
         return None;
     }
-    let mut partial: Option<(String, String, String, bool)> = None;
+    let mut partial_num: Option<(String, String, String, bool)> = None;
+    let mut partial_t9: Option<(String, String, String, bool)> = None;
     for row in lines {
         let v: Vec<_> = row.split('\t').collect();
         if v.len() < 5 || v[0] != "C" {
             continue;
         }
         let cn = digits_only(v[2]);
-        if cn.is_empty() {
-            continue;
+        if !cn.is_empty() {
+            let exact = cn == q || (q.len() >= 7 && cn.len() >= 7 && (cn.ends_with(&q) || q.ends_with(&cn)));
+            if exact {
+                return Some((clean(v[1]), number(v[2]), clean(v.get(5).unwrap_or(&"")), true));
+            }
+            if partial_num.is_none() && q.len() >= 2 && cn.contains(&q) {
+                partial_num = Some((clean(v[1]), number(v[2]), clean(v.get(5).unwrap_or(&"")), false));
+            }
         }
-        let exact = cn == q || (q.len() >= 7 && cn.len() >= 7 && (cn.ends_with(&q) || q.ends_with(&cn)));
-        if exact {
-            return Some((clean(v[1]), number(v[2]), clean(v.get(5).unwrap_or(&"")), true));
-        }
-        if partial.is_none() && q.len() >= 2 && cn.contains(&q) {
-            partial = Some((clean(v[1]), number(v[2]), clean(v.get(5).unwrap_or(&"")), false));
+        if partial_t9.is_none() && q.len() >= 2 {
+            let name = clean(v[1]);
+            let word_match = name.split_whitespace().any(|w| t9_digits(w).starts_with(&q));
+            let full = t9_digits(&name);
+            if word_match || full.starts_with(&q) || full.contains(&q) {
+                partial_t9 = Some((name, number(v[2]), clean(v.get(5).unwrap_or(&"")), false));
+            }
         }
     }
-    partial
+    partial_num.or(partial_t9)
 }
 fn clean(s: &str) -> String {
     s.replace(['\n', '\r', '\t', '|'], " ")
@@ -207,6 +230,7 @@ impl Model {
                     continue;
                 }
                 let mut count = 0;
+                let mut pending: Option<(String, String, String, String, String, String, String, bool, usize)> = None;
                 for row in lines.clone() {
                     let v: Vec<_> = row.split('\t').collect();
                     if v.len() < 5
@@ -239,7 +263,7 @@ impl Model {
                         )
                         .unwrap();
                         count += 1;
-                        if count == 8 {
+                        if count == 20 {
                             break;
                         }
                         continue;
@@ -251,20 +275,44 @@ impl Model {
                     } else {
                         "person"
                     };
-                    writeln!(
-                        out,
-                        "{style}\t{text}\t{n}\t{}{}\t{}",
-                        match v[3] {
-                            "1" => "↙  ",
-                            "2" => "↗  ",
-                            "3" => "Missed  ",
-                            _ => "",
-                        },
-                        clean(v[4]),
-                        clean(v.get(5).unwrap_or(&""))
-                    )
-                    .unwrap();
+                    let dir = match v[3] {
+                        "1" => "↙  ",
+                        "2" => "↗  ",
+                        "3" => "Missed  ",
+                        _ => "",
+                    };
+                    let time = clean(v[4]);
+                    let key = clean(v.get(5).unwrap_or(&""));
+                    if kind == "R" {
+                        let caller_id = {
+                            let d = digits_only(&n);
+                            if d.is_empty() { text.clone() } else { d }
+                        };
+                        let missed = v[3] == "3";
+                        if let Some(ref mut p) = pending {
+                            if p.6 == caller_id && p.7 == missed {
+                                p.8 += 1;
+                                continue;
+                            }
+                            if p.8 > 1 {
+                                writeln!(out, "{}\t{}\t{}\t{}{}\t{}\t{}", p.0, p.1, p.2, p.3, p.4, p.5, p.8).unwrap();
+                            } else {
+                                writeln!(out, "{}\t{}\t{}\t{}{}\t{}", p.0, p.1, p.2, p.3, p.4, p.5).unwrap();
+                            }
+                        }
+                        pending = Some((style.to_owned(), text, n, dir.to_owned(), time, key, caller_id, missed, 1));
+                        count += 1;
+                        continue;
+                    }
+                    writeln!(out, "{style}\t{text}\t{n}\t{dir}{time}\t{key}").unwrap();
                     count += 1;
+                }
+                if let Some(p) = pending {
+                    if p.8 > 1 {
+                        writeln!(out, "{}\t{}\t{}\t{}{}\t{}\t{}", p.0, p.1, p.2, p.3, p.4, p.5, p.8).unwrap();
+                    } else {
+                        writeln!(out, "{}\t{}\t{}\t{}{}\t{}", p.0, p.1, p.2, p.3, p.4, p.5).unwrap();
+                    }
                 }
                 if kind == "F" && count > 0 {
                     out.push('\n');
@@ -382,5 +430,23 @@ mod tests {
         let mut m = Model::default();
         m.event("set:+1 (555) 123#");
         assert_eq!(m.digits, "+1555123#");
+    }
+    #[test]
+    fn grouped_recents() {
+        let m = Model::default();
+        let data = "idle\t\tdnfrp\nR\tMom\t5551234\t1\tNow\nR\tMom\t5551234\t2\t5m\nR\tMom\t5551234\t1\t10m\nR\tMom\t5551234\t3\t1h";
+        let s = m.screen(data);
+        assert!(s.contains("person\tMom\t5551234\t↙  Now\t\t3"));
+        assert!(s.contains("miss\tMom\t5551234\tMissed  1h\t"));
+    }
+    #[test]
+    fn keypad_t9_match() {
+        let mut m = Model::default();
+        m.event("tab:2");
+        let data = "idle\t\tdnfrp\nC\tMom\t+1 555-0199\t0\t+1 555-0199\tkey1\nC\tAlex\t9876543210\t0\t9876543210\tkey2";
+        m.event("set:666");
+        assert!(m.screen(data).contains("match\tMom\t+15550199\t0\tkey1"));
+        m.event("set:2539");
+        assert!(m.screen(data).contains("match\tAlex\t9876543210\t0\tkey2"));
     }
 }

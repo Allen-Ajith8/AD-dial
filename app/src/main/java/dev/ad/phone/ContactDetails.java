@@ -22,7 +22,8 @@ final class ContactDetails extends Dialog {
  final Ui u;
  final String name,number;
  final LinearLayout page,body,phonesSlot,posterSlot,recentsSlot,actionsSlot;
- boolean closing,starred;
+ boolean closing,starred,showAllRecents=false;
+ List<CallEntry> loadedCalls=List.of();
  String resolvedId="";
 
  ContactDetails(dev.ad.phone.Phone phone,String[] row){
@@ -120,16 +121,24 @@ final class ContactDetails extends Dialog {
       new String[]{Contacts.STARRED},null,null,null)){
      if(c!=null&&c.moveToFirst())isStarred=c.getInt(0)!=0;
     }catch(RuntimeException ignored){}
-    Set<String> seen=new HashSet<>();
     try(var c=p.getContentResolver().query(
       CommonDataKinds.Phone.CONTENT_URI,
       new String[]{CommonDataKinds.Phone.NUMBER,CommonDataKinds.Phone.TYPE,CommonDataKinds.Phone.LABEL},
       CommonDataKinds.Phone.CONTACT_ID+"=?",new String[]{Long.toString(contactId)},null)){
      while(c!=null&&c.moveToNext()){
       String raw=Core.safe(c.getString(0));
-      if(raw.isBlank()||!seen.add(ContactEdit.digitsOnly(raw)))continue;
+      if(raw.isBlank())continue;
       CharSequence label=CommonDataKinds.Phone.getTypeLabel(p.getResources(),c.getInt(1),c.getString(2));
-      phones.add(new PhoneEntry(raw,formatPhone(raw),label.toString().toLowerCase(Locale.ROOT)));
+      PhoneEntry next=new PhoneEntry(raw,formatPhone(raw),label.toString().toLowerCase(Locale.ROOT));
+      int dup=-1;
+      for(int i=0;i<phones.size();i++){
+       if(PhoneNumberUtils.compare(p,phones.get(i).raw(),raw)){dup=i;break;}
+      }
+      if(dup>=0){
+       if(raw.startsWith("+")&&!phones.get(dup).raw().startsWith("+"))phones.set(dup,next);
+       continue;
+      }
+      phones.add(next);
      }
     }catch(RuntimeException ignored){}
    }
@@ -221,11 +230,14 @@ final class ContactDetails extends Dialog {
  }
 
  void renderRecents(List<CallEntry> calls){
+  loadedCalls=calls;
   recentsSlot.removeAllViews();
   if(calls.isEmpty())return;
   var card=card();
   card.addView(sectionHeader("Recents"));
-  for(CallEntry ce:calls){
+  int limit=showAllRecents?calls.size():Math.min(3,calls.size());
+  for(int i=0;i<limit;i++){
+   CallEntry ce=calls.get(i);
    card.addView(divider());
    var row=new LinearLayout(p);row.setGravity(Gravity.CENTER_VERTICAL);
    row.setPadding(u.dp(16),u.dp(11),u.dp(16),u.dp(11));
@@ -254,6 +266,20 @@ final class ContactDetails extends Dialog {
     row.addView(durView,-2,-2);
    }
    card.addView(row,-1,-2);
+  }
+  if(calls.size()>3){
+   card.addView(divider());
+   String label=showAllRecents?"Show Less":"More ("+(calls.size()-3)+" more)";
+   var more=u.label(label,15,u.blue);
+   more.setGravity(Gravity.CENTER);
+   more.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+   Motion.attachRow(more,u.highlight,u.dp(18));
+   more.setOnClickListener(v->{
+    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+    showAllRecents=!showAllRecents;
+    renderRecents(loadedCalls);
+   });
+   card.addView(more,-1,u.dp(46));
   }
   recentsSlot.addView(card,topMargin(14));
  }

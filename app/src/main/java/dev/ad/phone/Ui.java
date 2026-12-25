@@ -511,7 +511,8 @@ class Ui {
   var r=new LinearLayout(p);r.setGravity(Gravity.CENTER_VERTICAL);
   r.setPadding(dp(8),dp(8),dp(8),dp(8));r.addView(avatar(f[1],40),dp(40),dp(40));
   var box=new LinearLayout(p);box.setOrientation(1);box.setPadding(dp(12),0,dp(4),0);
-  var name=label(f[1],16,f[0].equals("miss")?0xffff453a:white);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+  String title=(f.length>5&&!f[5].isEmpty())?f[1]+" ("+f[5]+")":f[1];
+  var name=label(title,16,f[0].equals("miss")?0xffff453a:white);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
   name.setGravity(Gravity.START);box.addView(name,-1,dp(24));
   var detail=label(f[3],14,grey);detail.setGravity(Gravity.START);box.addView(detail,-1,dp(21));
   r.addView(box,new LinearLayout.LayoutParams(0,-2,1));
