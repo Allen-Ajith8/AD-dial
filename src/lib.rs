@@ -231,7 +231,7 @@ impl Model {
                 }
                 let mut count = 0;
                 let mut last_letter: Option<char> = None;
-                let mut pending: Option<(String, String, String, String, String, String, String, bool, usize)> = None;
+                let mut pending: Option<(String, String, String, String, String, String, String, bool, usize, String)> = None;
                 for row in lines.clone() {
                     let v: Vec<_> = row.split('\t').collect();
                     if v.len() < 5
@@ -305,15 +305,18 @@ impl Model {
                         if let Some(ref mut p) = pending {
                             if p.6 == caller_id && p.7 == missed {
                                 p.8 += 1;
+                                if !key.is_empty() {
+                                    if !p.9.is_empty() {
+                                        p.9.push(',');
+                                    }
+                                    p.9.push_str(&key);
+                                }
                                 continue;
                             }
-                            if p.8 > 1 {
-                                writeln!(out, "{}\t{}\t{}\t{}{}\t{}\t{}", p.0, p.1, p.2, p.3, p.4, p.5, p.8).unwrap();
-                            } else {
-                                writeln!(out, "{}\t{}\t{}\t{}{}\t{}", p.0, p.1, p.2, p.3, p.4, p.5).unwrap();
-                            }
+                            let cstr = if p.8 > 1 { p.8.to_string() } else { String::new() };
+                            writeln!(out, "{}\t{}\t{}\t{}{}\t\t{}\t{}", p.0, p.1, p.2, p.3, p.4, cstr, p.9).unwrap();
                         }
-                        pending = Some((style.to_owned(), text, n, dir.to_owned(), time, key, caller_id, missed, 1));
+                        pending = Some((style.to_owned(), text, n, dir.to_owned(), time, String::new(), caller_id, missed, 1, key));
                         count += 1;
                         continue;
                     }
@@ -321,11 +324,8 @@ impl Model {
                     count += 1;
                 }
                 if let Some(p) = pending {
-                    if p.8 > 1 {
-                        writeln!(out, "{}\t{}\t{}\t{}{}\t{}\t{}", p.0, p.1, p.2, p.3, p.4, p.5, p.8).unwrap();
-                    } else {
-                        writeln!(out, "{}\t{}\t{}\t{}{}\t{}", p.0, p.1, p.2, p.3, p.4, p.5).unwrap();
-                    }
+                    let cstr = if p.8 > 1 { p.8.to_string() } else { String::new() };
+                    writeln!(out, "{}\t{}\t{}\t{}{}\t\t{}\t{}", p.0, p.1, p.2, p.3, p.4, cstr, p.9).unwrap();
                 }
                 if kind == "F" && count > 0 {
                     out.push('\n');
@@ -447,10 +447,10 @@ mod tests {
     #[test]
     fn grouped_recents() {
         let m = Model::default();
-        let data = "idle\t\tdnfrp\nR\tMom\t5551234\t1\tNow\nR\tMom\t5551234\t2\t5m\nR\tMom\t5551234\t1\t10m\nR\tMom\t5551234\t3\t1h";
+        let data = "idle\t\tdnfrp\nR\tMom\t5551234\t1\tNow\t10\nR\tMom\t5551234\t2\t5m\t9\nR\tMom\t5551234\t1\t10m\t8\nR\tMom\t5551234\t3\t1h\t7";
         let s = m.screen(data);
-        assert!(s.contains("person\tMom\t5551234\t↙  Now\t\t3"));
-        assert!(s.contains("miss\tMom\t5551234\tMissed  1h\t"));
+        assert!(s.contains("person\tMom\t5551234\t↙  Now\t\t3\t10,9,8"));
+        assert!(s.contains("miss\tMom\t5551234\tMissed  1h\t\t\t7"));
     }
     #[test]
     fn keypad_t9_match() {

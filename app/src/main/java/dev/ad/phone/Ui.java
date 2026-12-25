@@ -550,13 +550,99 @@ class Ui {
   name.setGravity(Gravity.START);box.addView(name,-1,dp(24));
   var detail=label(f[3],14,grey);detail.setGravity(Gravity.START);box.addView(detail,-1,dp(21));
   r.addView(box,new LinearLayout.LayoutParams(0,-2,1));
-  Motion.attachRow(r,highlight,dp(16));
-  r.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);v.postDelayed(()->p.showDetails(f),45);});
   if(!f[2].isEmpty()){
    var call=image("Calls","Call "+f[1],16,white);call.setBackground(glass(surface));
    bind(call,"call:"+f[2]);r.addView(call,dp(40),dp(40));
   }
-  return r;
+  boolean swipeable=(f[0].equals("person")||f[0].equals("miss"))&&f.length>6&&!f[6].isEmpty();
+  if(!swipeable){
+   Motion.attachRow(r,highlight,dp(16));
+   r.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);v.postDelayed(()->p.showDetails(f),45);});
+   return r;
+  }
+  String ids=f[6];
+  var wrap=new FrameLayout(p);
+  var del=label("Delete",15,Color.WHITE);
+  del.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+  del.setBackground(rounded(0xffff3b30,16));
+  Motion.attachPress(del,0.92f,dp(16));
+  var dlp=new FrameLayout.LayoutParams(dp(84),-1,Gravity.END|Gravity.CENTER_VERTICAL);
+  dlp.topMargin=dp(4);dlp.bottomMargin=dp(4);dlp.rightMargin=dp(2);
+  wrap.addView(del,dlp);
+  r.setBackgroundColor(dark?Color.BLACK:Color.WHITE);
+  wrap.addView(r,new FrameLayout.LayoutParams(-1,-2));
+  boolean isDark=((highlight>>16)&0xff)<128;
+  float targetAlpha=isDark?46f:28f;
+  var fg=new GradientDrawable();
+  fg.setColor(isDark?0xffffffff:0xff000000);
+  fg.setCornerRadius(dp(16));fg.setAlpha(0);
+  r.setForeground(fg);
+  final int slop=ViewConfiguration.get(p).getScaledTouchSlop();
+  final int revealPx=dp(90);
+  del.setOnClickListener(v->{
+   v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+   Motion.springSlideOut(r,-Math.max(dp(320),wrap.getWidth()),0f,1f,()->p.deleteCalls(ids));
+  });
+  r.setOnClickListener(v->{
+   if(r.getTranslationX()<-dp(20)){Motion.springToX(r,0f);return;}
+   v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+   v.postDelayed(()->p.showDetails(f),45);
+  });
+  r.setOnTouchListener(new View.OnTouchListener(){
+   float downX,downY,startTx;
+   boolean swiping;
+   public boolean onTouch(View a,MotionEvent e){
+    int action=e.getActionMasked();
+    Motion.Spring fgSpring=Motion.of(a,"fg",fg.getAlpha(),0.6f,val->fg.setAlpha(Math.max(0,Math.min(255,Math.round(val)))));
+    if(action==MotionEvent.ACTION_DOWN){
+     downX=e.getRawX();downY=e.getRawY();
+     startTx=a.getTranslationX();
+     swiping=false;
+     if(startTx>-dp(20)){
+      fgSpring.snap(targetAlpha);
+      Motion.scaleSpring(a).to(0.965f,820f,0.88f);
+     }
+     return false;
+    }
+    if(action==MotionEvent.ACTION_MOVE){
+     float dx=e.getRawX()-downX,dy=e.getRawY()-downY;
+     if(!swiping&&Math.abs(dx)>slop&&Math.abs(dx)>Math.abs(dy)*1.2f){
+      swiping=true;
+      if(a.getParent()!=null)a.getParent().requestDisallowInterceptTouchEvent(true);
+      fgSpring.to(0f,240f,1.0f);
+      Motion.scaleSpring(a).to(1f,Motion.STIFF_TAP,Motion.DAMP_TAP);
+     }
+     if(swiping){
+      int w=Math.max(dp(320),wrap.getWidth());
+      float nextTx=Math.min(0f,Math.max(-w*0.65f,startTx+dx));
+      Motion.txSpring(a).snap(nextTx);
+      return true;
+     }
+     return false;
+    }
+    if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+     fgSpring.to(0f,160f,1.0f);
+     Motion.scaleSpring(a).to(1f,Motion.STIFF_TAP,Motion.DAMP_TAP);
+     if(swiping){
+      swiping=false;
+      int w=Math.max(dp(320),wrap.getWidth());
+      float tx=a.getTranslationX();
+      if(action==MotionEvent.ACTION_UP&&tx<-w*0.50f){
+       a.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+       Motion.springSlideOut(a,-w,0f,1f,()->p.deleteCalls(ids));
+      }else if(tx<-dp(42)){
+       Motion.springToX(a,-revealPx);
+      }else{
+       Motion.springToX(a,0f);
+      }
+      return true;
+     }
+     return false;
+    }
+    return false;
+   }
+  });
+  return wrap;
  }
  boolean compactCall(){
   return p.getResources().getConfiguration().screenHeightDp<680 || Arrays.stream(rows).anyMatch(s->s.startsWith("digit\t"));

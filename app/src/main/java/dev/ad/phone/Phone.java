@@ -21,6 +21,7 @@ public class Phone extends Activity {
  ContactDetails details;
  ContactEdit editing;
  ActionSheet sheet;
+ String pendingDeleteIds;
  void showSheet(ActionSheet next){
   if(sheet!=null)sheet.dismiss();
   sheet=next;
@@ -95,7 +96,39 @@ public class Phone extends Activity {
   if(request==71){
    if(editing!=null&&granted(WRITE_CONTACTS))editing.save();
    else message("Allow contact editing to save changes.");
+  }else if(request==73){
+   if(granted(WRITE_CALL_LOG)&&pendingDeleteIds!=null){
+    String ids=pendingDeleteIds;pendingDeleteIds=null;
+    deleteCalls(ids);
+   }else{
+    pendingDeleteIds=null;
+    message("Allow call log editing to delete calls.");
+   }
   }else reload();
+ }
+ void deleteCalls(String idsCsv){
+  if(idsCsv==null||idsCsv.isBlank())return;
+  if(!granted(WRITE_CALL_LOG)){
+   pendingDeleteIds=idsCsv;
+   requestPermissions(new String[]{WRITE_CALL_LOG},73);
+   return;
+  }
+  StringBuilder in=new StringBuilder();
+  for(String part:idsCsv.split(",")){
+   String s=part.trim();
+   if(s.matches("\\d+")){
+    if(in.length()>0)in.append(',');
+    in.append(s);
+   }
+  }
+  if(in.length()==0)return;
+  String sel=CallLog.Calls._ID+" IN ("+in+")";
+  Posters.worker.execute(()->{
+   try{
+    getContentResolver().delete(CallLog.Calls.CONTENT_URI,sel,null);
+   }catch(RuntimeException ignored){}
+   runOnUiThread(this::reload);
+  });
  }
  void render(){
   Telecom t=Telecom.instance;
