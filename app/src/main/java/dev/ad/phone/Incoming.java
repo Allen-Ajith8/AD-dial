@@ -1,0 +1,119 @@
+package dev.ad.phone;
+import android.graphics.*;
+import android.view.*;
+import android.widget.*;
+import android.telecom.Call;
+
+final class Incoming {
+ static void show(Ui u,String name){
+  Phone p=u.p;
+  Telecom service=Telecom.instance;
+  Call call=service==null?null:service.primary;
+  String number=Telecom.number(call);
+  u.root.setContentDescription("Incoming call from "+name);
+
+  u.root.addView(new Space(p),new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout actions=new LinearLayout(p);actions.setGravity(17);
+  for(String action:new String[]{"remind","message"}){
+   String text=action.equals("remind")?"Remind Me":"Message";
+   var item=new LinearLayout(p);item.setOrientation(1);item.setGravity(17);
+   var icon=u.image(action,null,23,Color.WHITE);icon.setBackground(u.glass(0x483c485f));
+   item.addView(icon,u.dp(48),u.dp(48));item.addView(u.label(text,13,Color.WHITE),-1,u.dp(28));
+   if(action.equals("message")&&number.isEmpty()&&call!=null)item.setAlpha(.45f);
+   else u.bind(item,action);
+   actions.addView(item,new LinearLayout.LayoutParams(0,-2,1));
+  }
+  u.root.addView(actions,-1,-2);
+  boolean locked=p.getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
+  if(!locked && call!=null){
+   u.root.addView(u.controls("control\tDecline\treject|control\tAccept\tanswer"),-1,-2);
+   u.root.addView(new Space(p),-1,u.dp(26));
+   return;
+  }
+  FrameLayout track=new FrameLayout(p);
+  track.setBackground(u.glass(0x454c5570));
+  var caption=u.label("slide to answer",19,Color.WHITE);
+  caption.setPadding(u.dp(48),0,0,0);
+  track.addView(caption,-1,-1);
+  caption.setLetterSpacing(.01f);
+  var handle=u.image("answer",null,29,0xff29be55);
+  handle.setBackground(u.glass(Color.WHITE));
+  var lp=new FrameLayout.LayoutParams(u.dp(60),u.dp(60),Gravity.LEFT|Gravity.CENTER_VERTICAL);
+  lp.leftMargin=u.dp(5);track.addView(handle,lp);
+  track.setContentDescription("Answer call");track.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+  track.setFocusable(true);
+  installGestures(track,handle,caption,action->{
+   if(service!=null&&service==Telecom.instance&&service.primary==call&&call!=null&&Telecom.state(call)==Call.STATE_RINGING)p.dispatch(action);
+  });
+  var row=new LinearLayout.LayoutParams(-1,u.dp(70));row.setMargins(u.dp(5),u.dp(28),u.dp(5),u.dp(12));
+  u.root.addView(track,row);
+  u.root.addView(new Space(p),-1,u.dp(48));
+ }
+
+ static void installGestures(View track,View handle,View caption,java.util.function.Consumer<String> dispatch){
+  track.setOnClickListener(v->dispatch.accept("answer"));
+  track.setOnLongClickListener(v->{dispatch.accept("reject");return true;});
+  track.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+   public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo info){
+    super.onInitializeAccessibilityNodeInfo(v,info);
+    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+      android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK,"Decline call"));
+   }
+  });
+  track.setOnTouchListener(new View.OnTouchListener(){
+   final int slop=ViewConfiguration.get(track.getContext()).getScaledTouchSlop();
+   float downX,downY,offset;
+   boolean tracking,moved,second;
+   long lastUp=-1;
+   final Runnable decline=()->{
+    if(tracking&&!moved&&track.isShown()&&track.hasWindowFocus()){
+     tracking=false;
+     track.performLongClick();
+    }
+   };
+   public boolean onTouch(View v,MotionEvent e){
+    int event=e.getActionMasked();
+    float limit=v.getWidth()-handle.getWidth()-2*handle.getLeft();
+    if(event==MotionEvent.ACTION_DOWN){
+     v.removeCallbacks(decline);
+     downX=e.getX();downY=e.getY();
+     float dx=downX-handle.getX()-handle.getWidth()/2f;
+     float dy=downY-handle.getY()-handle.getHeight()/2f;
+     tracking=limit>0&&Math.hypot(dx,dy)<=handle.getWidth()/2f;
+     moved=false;
+     second=lastUp>=0&&e.getEventTime()-lastUp<=ViewConfiguration.getDoubleTapTimeout();
+     lastUp=-1;
+     if(tracking){
+      handle.animate().cancel();caption.animate().cancel();
+      offset=handle.getTranslationX();
+      v.postDelayed(decline,ViewConfiguration.getLongPressTimeout());
+     }
+     return true;
+    }
+    if(!tracking)return true;
+    if(event==MotionEvent.ACTION_MOVE||event==MotionEvent.ACTION_UP){
+     if(Math.hypot(e.getX()-downX,e.getY()-downY)>slop)moved=true;
+     if(moved){
+      v.removeCallbacks(decline);
+      float x=Math.max(0,Math.min(limit,offset+e.getX()-downX));
+      handle.setTranslationX(x);caption.setAlpha(Math.max(0,1-2*x/limit));
+     }
+     if(event==MotionEvent.ACTION_MOVE)return true;
+    }
+    tracking=false;
+    v.removeCallbacks(decline);
+    if(event==MotionEvent.ACTION_UP){
+     if(moved&&handle.getTranslationX()>=limit*.83f){
+      v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);v.performClick();
+     }else if(!moved){
+      if(second)v.performLongClick();
+      else lastUp=e.getEventTime();
+     }
+    }
+    handle.animate().translationX(0).setDuration(180).start();
+    caption.animate().alpha(1).setDuration(180).start();
+    return true;
+   }
+  });
+ }
+}

@@ -1,0 +1,15 @@
+uniform float2 size;
+uniform float4 tint;
+half4 main(float2 pos) {
+    float r = min(size.x, size.y) * 0.5;
+    float2 p = pos - size * 0.5;
+    float2 q = p - clamp(p, -size * 0.5 + r, size * 0.5 - r);
+    float d = length(q) / r;
+    float2 n = q / max(0.01, length(q));
+    float light = dot(n, float2(-0.48, -0.87));
+    float rim = smoothstep(0.90, 1.0, d);
+    float spec = pow(abs(light), 5.0) * rim * 0.46;
+    float wash = 0.035 * (1.0 - pos.y / size.y) + 0.025 * rim;
+    float alpha = min(1.0, tint.a + spec + wash);
+    return half4(min(float3(1.0), tint.rgb * (1.0 - rim * 0.065) + wash + spec) * alpha, alpha);
+}

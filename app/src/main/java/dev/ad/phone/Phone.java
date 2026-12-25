@@ -1,0 +1,172 @@
+package dev.ad.phone;
+import android.app.*;
+import android.app.role.RoleManager;
+import android.content.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.*;
+import android.telecom.*;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import static android.Manifest.permission.*;
+
+public class Phone extends Activity {
+ static Phone visible;
+ String data="",query="";
+ int generation;
+ Ui ui;
+ PosterEditor editor;
+ ContactDetails details;
+ ContactEdit editing;
+ void editContact(String id,String name,String number){
+  if(ui.active||editing!=null)return;
+  editing=new ContactEdit(this,id,name,number);
+  editing.setOnDismissListener(d->{if(editing==d)editing=null;});
+  editing.show();
+ }
+ void showDetails(String[] row){
+  if(ui.active||details!=null)return;
+  details=new ContactDetails(this,row);
+  details.setOnDismissListener(d->{if(details==d)details=null;});
+  details.show();
+ }
+ protected void onDestroy(){
+  if(editing!=null)editing.dismiss();
+  if(details!=null)details.dismiss();
+  editor.close();
+  super.onDestroy();
+ }
+ boolean granted(String p){return checkSelfPermission(p)==0;}
+ boolean role(){return getSystemService(RoleManager.class).isRoleHeld(RoleManager.ROLE_DIALER);}
+ public void onCreate(Bundle b){
+  super.onCreate(b);
+  editor=new PosterEditor(this,b);
+  ui=new Ui(this);
+  setContentView(ui.root);
+  ui.root.setOnApplyWindowInsetsListener((v,w)->{
+   var in=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+   v.setPadding(ui.dp(16)+in.left,in.top+ui.dp(6),in.right+ui.dp(16),in.bottom);return w;
+  });
+  receive(getIntent());
+ }
+ protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);editor.saveState(state);}
+ protected void onActivityResult(int req,int result,Intent data){
+  super.onActivityResult(req,result,data);
+  if(req==42&&result==RESULT_OK&&data!=null&&data.getData()!=null)editor.picked(data.getData());
+ }
+ public void onNewIntent(Intent i){super.onNewIntent(i);receive(i);}
+ void receive(Intent i){
+  if(Intent.ACTION_DIAL.equals(i.getAction())){
+   if(details!=null)details.dismiss();
+   Core.event("prefill:"+(i.getData()==null?"":i.getData().getSchemeSpecificPart()));
+  }
+ }
+ public void onResume(){super.onResume();visible=this;reload();}
+ public void onPause(){visible=null;super.onPause();}
+ void reload(){
+  int token=++generation;
+  boolean p=granted(READ_CONTACTS),r=granted(READ_CALL_LOG);
+  data="";render();
+  new Thread(()->{
+   String s=Directory.read(getApplicationContext(),p,r);
+   runOnUiThread(()->{if(token==generation&&!isDestroyed()){data=s;render();}});
+  }).start();
+ }
+ public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
+  super.onRequestPermissionsResult(request,permissions,results);
+  if(request==71){
+   if(editing!=null&&granted(WRITE_CONTACTS))editing.save();
+   else message("Allow contact editing to save changes.");
+  }else reload();
+ }
+ void render(){
+  Telecom t=Telecom.instance;
+  boolean active=t!=null&&t.primary!=null;
+  if(active){
+   if(editing!=null)editing.dismiss();
+   editor.close();
+   if(details!=null)details.dismiss();
+  }
+  setShowWhenLocked(active);setTurnScreenOn(active);
+  if(!active&&getSystemService(KeyguardManager.class).isKeyguardLocked()){finish();return;}
+  var nm=getSystemService(NotificationManager.class);
+  String flags=(role()?"d":"")+(nm.areNotificationsEnabled()?"n":"")+(nm.canUseFullScreenIntent()?"f":"")+
+    (granted(READ_CONTACTS)?"p":"")+(granted(READ_CALL_LOG)?"r":"");
+  ui.show(Core.run(1,active?t.snapshot():"idle\t\t"+flags+"\n"+data));
+ }
+ void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+ void dispatch(String e){
+  try{
+   String cmd=Core.event(e);
+   Telecom t=Telecom.instance;
+   if(cmd.isEmpty()){render();return;}
+   switch(cmd){
+    case "remind":case "message":{
+     if(t==null||t.primary==null||Telecom.state(t.primary)!=Call.STATE_RINGING)return;
+     String number=Telecom.number(t.primary);
+     if(cmd.equals("message")){
+      if(number.isBlank())return;
+      startActivity(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null)));
+     }else{
+      long when=System.currentTimeMillis()+3600000;
+      startActivity(new Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI)
+       .putExtra(CalendarContract.Events.TITLE,"Call back "+t.name())
+       .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,when)
+       .putExtra(CalendarContract.EXTRA_EVENT_END_TIME,when+900000));
+     }
+     return;
+    }
+    case "role": startActivityForResult(getSystemService(RoleManager.class).createRequestRoleIntent(RoleManager.ROLE_DIALER),1);return;
+    case "alerts": if(!granted(POST_NOTIFICATIONS))requestPermissions(new String[]{POST_NOTIFICATIONS},2);
+      else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;
+    case "full":startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:"+getPackageName())));return;
+    case "perm:p":case "perm:r":requestPermissions(new String[]{cmd.endsWith("p")?READ_CONTACTS:READ_CALL_LOG},3);return;
+    case "add":editContact("","",ui.digits);return;
+    case "more":{
+     if(t==null||t.primary==null)return;
+     Call selected=t.primary;
+     List<String> options=new ArrayList<>();
+     if(t.held()!=null)options.add("Swap");
+     if(!selected.getConferenceableCalls().isEmpty()||selected.getDetails().can(Call.Details.CAPABILITY_MERGE_CONFERENCE))options.add("Merge");
+     options.add("Minimize call");
+     var details=selected.getDetails();
+     String title=t.name();
+     if(details.getHandlePresentation()==TelecomManager.PRESENTATION_ALLOWED&&details.getHandle()!=null){
+      String n=details.getHandle().getSchemeSpecificPart();
+      if(!title.equals(n))title+="\n"+n;
+     }
+     new AlertDialog.Builder(this).setTitle(title).setItems(options.toArray(new String[0]),(d,i)->{
+      if(t.primary!=selected)return;
+      if(options.get(i).equals("Minimize call"))moveTaskToBack(true);
+      else t.act(options.get(i).toLowerCase(Locale.ROOT));
+     }).setNegativeButton("Cancel",null).show();return;
+    }
+    case "audio":
+     if(t==null||t.getCallAudioState()==null)return;
+     var audio=t.getCallAudioState();
+     List<String> names=new ArrayList<>();List<Integer> routes=new ArrayList<>();
+     for(int route:new int[]{1,2,4,8})if((route&audio.getSupportedRouteMask())!=0){
+      names.add(switch(route){case 1->"Earpiece";case 2->"Bluetooth";case 4->"Headset";default->"Speaker";});routes.add(route);
+     }
+     new AlertDialog.Builder(this).setTitle("Audio").setItems(names.toArray(new String[0]),(d,i)->t.setAudioRoute(routes.get(i))).show();return;
+    case "sim":
+     if(t==null||t.primary==null)return;
+     Call call=t.primary;
+     Bundle extras=call.getDetails().getIntentExtras();
+     ArrayList<PhoneAccountHandle> accounts=extras==null?null:extras.getParcelableArrayList(Call.AVAILABLE_PHONE_ACCOUNTS,PhoneAccountHandle.class);
+     if(accounts==null||accounts.isEmpty()){message("No available lines");return;}
+     String[] labels=new String[accounts.size()];
+     for(int i=0;i<labels.length;i++)labels[i]="SIM "+(i+1);
+     new AlertDialog.Builder(this).setTitle("Choose line").setItems(labels,(d,i)->call.phoneAccountSelected(accounts.get(i),false)).show();return;
+   }
+   if(cmd.startsWith("call:")){
+    if(!role()){dispatch("role");return;}
+    if(!granted(CALL_PHONE)){requestPermissions(new String[]{CALL_PHONE},4);return;}
+    String n=cmd.substring(5);
+    getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel",n,null),new Bundle());
+    Core.event("placed:"+n);render();
+   }else if(t!=null)t.act(cmd);
+  }catch(RuntimeException ex){message("Action unavailable. Check phone permissions and SIM status.");}
+ }
+}

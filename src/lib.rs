@@ -1,0 +1,332 @@
+//! Each line describes a row of native controls. Contact data is never parsed as actions.
+#![cfg_attr(not(target_os = "android"), allow(dead_code))]
+use std::fmt::Write;
+#[derive(Default)]
+struct Model {
+    tab: usize,
+    digits: String,
+    query: String,
+    filter: usize,
+    tones: bool,
+    last: String,
+}
+fn number(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_ascii_digit() || "+*#".contains(*c))
+        .take(100)
+        .collect()
+}
+fn clean(s: &str) -> String {
+    s.replace(['\n', '\r', '\t', '|'], " ")
+}
+// Android Call.STATE_* values. A waiting call takes precedence over an active one.
+fn priority(state: i32) -> i32 {
+    match state {
+        2 => 5,
+        1 | 9 | 8 | 12 => 4,
+        4 => 3,
+        3 => 2,
+        7 | 10 => 0,
+        _ => 1,
+    }
+}
+impl Model {
+    fn event(&mut self, e: &str) -> String {
+        let (cmd, arg) = e.split_once(':').unwrap_or((e, ""));
+        match cmd {
+            "tab" => self.tab = arg.parse::<usize>().unwrap_or(0).min(3),
+            "prefill" => {
+                self.tab = 2;
+                self.digits = number(arg)
+            }
+            "key" => {
+                if self.digits.len() < 100 {
+                    self.digits.push_str(&number(arg))
+                }
+            }
+            "del" => {
+                self.digits.pop();
+            }
+            "clear" => self.digits.clear(),
+            "search" => self.query = arg.to_lowercase(),
+            "filter" => self.filter = arg.parse::<usize>().unwrap_or(1).min(2),
+            "tones" => self.tones = !self.tones,
+            "idle" => self.tones = false,
+            "dial" => {
+                if self.digits.is_empty() {
+                    self.digits = self.last.clone()
+                } else {
+                    return format!("call:{}", self.digits);
+                }
+            }
+            "placed" => {
+                self.last = number(arg);
+                self.digits.clear()
+            }
+            _ => return e.to_owned(),
+        }
+        String::new()
+    }
+    fn screen(&self, data: &str) -> String {
+        let mut out = String::new();
+        let mut lines = data.lines();
+        let status = lines.next().unwrap_or("");
+        let mut fields = status.split('\t');
+        let mode = fields.next().unwrap_or("");
+        let name = clean(fields.next().unwrap_or(""));
+        let flags = fields.next().unwrap_or("");
+        if mode != "idle" {
+            writeln!(out, "caller\t{name}\ncaption\t{mode}\nspace").unwrap();
+            if mode == "Incoming call" {
+                out.push_str("incoming\n");
+            } else if self.tones {
+                pad(&mut out, "tone");
+                out.push_str("control\tHide\ttones|control\tEnd\tend|gap\t \n");
+            } else {
+                let audio = if flags.contains('s') {
+                    "Speaker"
+                } else {
+                    "Audio"
+                };
+                let middle = if mode == "Choose SIM" {
+                    "Line\tsim"
+                } else if mode == "On hold" {
+                    "Resume\thold"
+                } else if flags.contains('h') {
+                    "Hold\thold"
+                } else {
+                    "Hold\tdisabled"
+                };
+                let mute = if flags.contains('m') {
+                    "Unmute"
+                } else {
+                    "Mute"
+                };
+                writeln!(
+                    out,
+                    "control\t{audio}\taudio|control\t{middle}|control\t{mute}\tmute"
+                )
+                .unwrap();
+                out.push_str("control\tMore\tmore|control\tEnd\tend|control\tKeypad\ttones\n");
+            }
+            out.push_str("foot\n");
+            return out;
+        }
+        let tabs = ["Calls", "Contacts", "Keypad", "Search"];
+        if !flags.contains('d') {
+            out.push_str("link\tSet as default phone\trole\n")
+        } else if !flags.contains('n') {
+            out.push_str("link\tEnable call alerts\talerts\n")
+        } else if !flags.contains('f') {
+            out.push_str("link\tAllow lock screen calls\tfull\n")
+        }
+        if self.tab == 2 {
+            writeln!(out, "space\ncenter\t{}", self.digits).unwrap();
+            out.push_str(if self.digits.is_empty() {
+                "caption\t \n"
+            } else {
+                "link\tAdd to Contacts\tadd\n"
+            });
+            out.push_str("space\n");
+            pad(&mut out, "key");
+            out.push_str("blank\t |green\tCall\tdial|erase\t⌫\tdel\nspace\n");
+        } else {
+            writeln!(
+                out,
+                "title\t{}{}",
+                if self.tab == 0 {
+                    ["Calls", "Missed", "Unknown"][self.filter]
+                } else {
+                    tabs[self.tab]
+                },
+                match self.tab {
+                    0 => [
+                        "|pill\tCalls\tmenu",
+                        "|pill\tMissed\tmenu",
+                        "|pill\tUnknown\tmenu"
+                    ][self.filter],
+                    1 => "|pill\t＋\tadd",
+                    _ => "",
+                }
+            )
+            .unwrap();
+            if self.tab == 3 {
+                out.push_str("input\n")
+            }
+            out.push_str("list\n");
+            for (kind, label, perm) in [
+                ("F", "Favorites", 'p'),
+                ("R", "Recents", 'r'),
+                ("C", "Contacts", 'p'),
+            ] {
+                if !matches!((self.tab, kind), (0, "F" | "R") | (1, "C") | (3, "C" | "R"))
+                    || self.filter != 0 && self.tab == 0 && kind == "F"
+                {
+                    continue;
+                }
+                if !flags.contains(perm) {
+                    if kind != "F" {
+                        writeln!(out, "link\tAllow {label}\tperm:{perm}").unwrap()
+                    }
+                    continue;
+                }
+                let mut count = 0;
+                for row in lines.clone() {
+                    let v: Vec<_> = row.split('\t').collect();
+                    if v.len() < 5
+                        || v[0] != kind
+                        || self.tab == 0
+                            && ((self.filter == 1 && v[3] != "3")
+                                || (self.filter == 2 && v[1] != v[2] && !v[2].is_empty()))
+                    {
+                        continue;
+                    }
+                    let n = number(v[2]);
+                    let text = clean(v[1]);
+                    if self.tab == 3
+                        && !text.to_lowercase().contains(&self.query)
+                        && !n.contains(&self.query)
+                    {
+                        continue;
+                    }
+                    if count == 0 {
+                        writeln!(out, "section\t{label}").unwrap()
+                    }
+                    if kind == "F" {
+                        if count == 0 {
+                            out.push_str("favorites");
+                        }
+                        write!(
+                            out,
+                            "|favorite\t{text}\t{n}\t\t{}",
+                            clean(v.get(5).unwrap_or(&""))
+                        )
+                        .unwrap();
+                        count += 1;
+                        if count == 8 {
+                            break;
+                        }
+                        continue;
+                    }
+                    let style = if kind == "C" {
+                        "contact"
+                    } else if v[3] == "3" {
+                        "miss"
+                    } else {
+                        "person"
+                    };
+                    writeln!(
+                        out,
+                        "{style}\t{text}\t{n}\t{}{}\t{}",
+                        match v[3] {
+                            "1" => "↙  ",
+                            "2" => "↗  ",
+                            "3" => "Missed  ",
+                            _ => "",
+                        },
+                        clean(v[4]),
+                        clean(v.get(5).unwrap_or(&""))
+                    )
+                    .unwrap();
+                    count += 1;
+                }
+                if kind == "F" && count > 0 {
+                    out.push('\n');
+                }
+                if count == 0 && kind != "F" {
+                    writeln!(out, "caption\tNo matching {}", label.to_lowercase()).unwrap()
+                }
+            }
+            out.push_str("stop\n")
+        }
+        for (i, t) in tabs.iter().enumerate() {
+            if i > 0 {
+                out.push('|')
+            }
+            write!(
+                out,
+                "{}\t{t}\ttab:{i}",
+                if i == self.tab { "selected" } else { "tab" }
+            )
+            .unwrap()
+        }
+        out
+    }
+}
+fn pad(out: &mut String, action: &str) {
+    for row in ["123", "456", "789", "*0#"] {
+        for (i, c) in row.chars().enumerate() {
+            if i > 0 {
+                out.push('|')
+            }
+            let letters = c
+                .to_digit(10)
+                .map(|d| {
+                    [
+                        "+", "", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ",
+                    ][d as usize]
+                })
+                .unwrap_or("");
+            write!(out, "digit\t{c}\t{action}:{c}\t{letters}").unwrap()
+        }
+        out.push('\n')
+    }
+}
+#[cfg(target_os = "android")]
+mod android {
+    use super::*;
+    use jni::{
+        objects::{JClass, JString},
+        sys::jstring,
+        JNIEnv,
+    };
+    use std::sync::{LazyLock, Mutex};
+    static STATE: LazyLock<Mutex<Model>> = LazyLock::new(Default::default);
+    #[no_mangle]
+    pub extern "system" fn Java_dev_ad_phone_Core_run(
+        mut env: JNIEnv,
+        _: JClass,
+        op: i32,
+        input: JString,
+    ) -> jstring {
+        let s: String = env.get_string(&input).unwrap().into();
+        let mut model = STATE.lock().unwrap();
+        let result = match op {
+            0 => model.event(&s),
+            1 => model.screen(&s),
+            3 => include_str!("glass.agsl").into(),
+            _ => s
+                .split(',')
+                .enumerate()
+                .filter_map(|(i, x)| Some((priority(x.parse().ok()?), i)))
+                .filter(|x| x.0 > 0)
+                .max()
+                .map_or("-1".into(), |x| x.1.to_string()),
+        };
+        env.new_string(result).unwrap().into_raw()
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn external_dial_needs_confirmation() {
+        let mut m = Model::default();
+        assert_eq!(m.event("prefill:+1 (23) #"), "");
+        assert_eq!(m.event("dial"), "call:+123#");
+        m.event("placed:+123#");
+        assert_eq!(m.event("dial"), "");
+        assert_eq!(m.digits, "+123#")
+    }
+    #[test]
+    fn call_waiting() {
+        assert!(priority(2) > priority(4) && priority(4) > priority(3) && priority(3) > priority(7))
+    }
+    #[test]
+    fn missed_filter() {
+        let mut m = Model::default();
+        m.event("filter");
+        let s = m.screen("idle\t\tdnfrp\nR\tAnn\t123\t3\tToday\nR\tSam\t222\t1\tToday");
+        assert!(s.contains("Ann") && !s.contains("Sam"))
+    }
+}
