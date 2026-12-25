@@ -14,6 +14,7 @@ class Ui {
  EditText input;
  ListView list;
  String[] rows;
+ GlassStage glassStage;
  FrameLayout contentStage;
  LinearLayout currentPage;
  LinearLayout tabBar;
@@ -185,14 +186,18 @@ class Ui {
    boolean tabChanged=!wasActive&&lastTab!=-1&&lastTab!=newTab;
    boolean filterChanged=!wasActive&&lastTab==0&&newTab==0&&!lastFilterTitle.isEmpty()&&!filterTitle.equals(lastFilterTitle);
    boolean crossFade=tabChanged||filterChanged;
-   if(wasActive||tabBar==null||contentStage==null){
+   if(wasActive||tabBar==null||contentStage==null||glassStage==null){
     root.removeAllViews();
     root.setContentDescription(null);
+    glassStage=new GlassStage(p);
     contentStage=new FrameLayout(p);
-    root.addView(contentStage,new LinearLayout.LayoutParams(-1,0,1));
+    glassStage.addView(contentStage,new FrameLayout.LayoutParams(-1,-1));
     currentPage=null;
     buildTabBar(rows[rows.length-1]);
-    root.addView(tabBar,-1,-2);
+    tabBar.setPadding(dp(12),dp(10),dp(12),dp(10));
+    glassStage.addView(tabBar,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+    glassStage.attach(contentStage,tabBar,pillTrack,searchBtn,dp(22));
+    root.addView(glassStage,new LinearLayout.LayoutParams(-1,0,1));
    }
    LinearLayout oldPage=crossFade?currentPage:null;
    if(oldPage!=null){
@@ -225,6 +230,11 @@ class Ui {
     if(line.equals("list")){
      start=i+1;end=Arrays.asList(rows).indexOf("stop");i=end;
      list=new ListView(p);list.setDivider(null);list.setVerticalScrollBarEnabled(false);
+     list.setClipToPadding(false);list.setPadding(0,0,0,dp(90));
+     list.setOnScrollListener(new AbsListView.OnScrollListener(){
+      public void onScrollStateChanged(AbsListView view,int scrollState){if(glassStage!=null)glassStage.invalidate();}
+      public void onScroll(AbsListView view,int first,int visible,int total){if(glassStage!=null)glassStage.invalidate();}
+     });
      list.setAdapter(new BaseAdapter(){
       public int getCount(){return end-start;}
       public Object getItem(int pos){return rows[start+pos];}
@@ -237,6 +247,7 @@ class Ui {
     }
     newPage.addView(row(line),-1,-2);
    }
+   if(newTab==2)newPage.addView(new Space(p),-1,dp(84));
    buildingKeypad=false;
    int prevTab=lastTab;
    lastTab=newTab;activeTab=newTab;lastFilterTitle=filterTitle;lastBanner=banner;wasActive=false;wasIncoming=false;wasTones=false;
@@ -258,7 +269,7 @@ class Ui {
   }
   rows=next;digits="";
   boolean prevActive=wasActive,prevIncoming=wasIncoming,prevTones=wasTones;
-  tabBar=null;contentStage=null;currentPage=null;lastTab=-1;activeTab=-1;lastFilterTitle="";keypadDigits=null;keypadSub=null;keypadErase=null;lastBanner="";buildingKeypad=false;
+  tabBar=null;glassStage=null;contentStage=null;currentPage=null;lastTab=-1;activeTab=-1;lastFilterTitle="";keypadDigits=null;keypadSub=null;keypadErase=null;lastBanner="";buildingKeypad=false;
   list=null;input=null;root.removeAllViews();
   root.setContentDescription(null);
   boolean incoming=Arrays.asList(rows).contains("incoming");
@@ -323,11 +334,14 @@ class Ui {
    }
   }
  }
+ int glassBarTint(){return dark?0x99202026:0xb8f4f4f8;}
+ int glassSearchSelected(){return dark?0xbb36363e:0xd4e2e2ea;}
+ int pillHighlight(){return dark?0x8852525c:0x99dcdce4;}
  void buildTabBar(String line){
-  tabBar=new LinearLayout(p);tabBar.setGravity(17);tabBar.setPadding(dp(12),dp(18),dp(12),0);
+  tabBar=new LinearLayout(p);tabBar.setGravity(17);tabBar.setPadding(dp(12),dp(10),dp(12),dp(10));
   pillTrack=new FrameLayout(p);pillTrack.setPadding(dp(4),dp(4),dp(4),dp(4));
-  pillTrack.setBackground(glass(surface));pillTrack.setElevation(dp(5));
-  pillIndicator=new View(p);pillIndicator.setBackground(rounded(highlight,30));
+  pillTrack.setBackground(glass(glassBarTint()));pillTrack.setElevation(dp(6));
+  pillIndicator=new View(p);pillIndicator.setBackground(glass(pillHighlight()));
   pillTrack.addView(pillIndicator,new FrameLayout.LayoutParams(0,-1));
   pillTabs=new LinearLayout(p);pillTabs.setOrientation(LinearLayout.HORIZONTAL);
   pillTrack.addView(pillTabs,new FrameLayout.LayoutParams(-1,-1));
@@ -340,7 +354,7 @@ class Ui {
    int color=selected?blue:white;
    if(f[1].equals("Search")){
     searchBtn=image("Search","Search",22,color);
-    searchBtn.setBackground(glass(selected?highlight:surface));searchBtn.setElevation(dp(5));bind(searchBtn,f[2]);
+    searchBtn.setBackground(glass(selected?glassSearchSelected():glassBarTint()));searchBtn.setElevation(dp(6));bind(searchBtn,f[2]);
     var lp=new LinearLayout.LayoutParams(dp(56),dp(56));lp.leftMargin=dp(12);tabBar.addView(searchBtn,lp);
    }else if(idx<3){
     var tab=new LinearLayout(p);tab.setOrientation(1);tab.setGravity(17);
@@ -384,7 +398,7 @@ class Ui {
   if(searchBtn!=null){
    boolean s=(newTab==3);
    searchBtn.setImageDrawable(new Glyph("Search",s?blue:white,dp(22)));
-   searchBtn.setBackground(glass(s?highlight:surface));
+   searchBtn.setBackground(glass(s?glassSearchSelected():glassBarTint()));
    if(animate&&s)Motion.bounceIcon(searchBtn);
   }
   int tabW=pillTabs.getWidth()/3;
@@ -438,7 +452,7 @@ class Ui {
   panel.setAlpha(0f);panel.setScaleX(0.84f);panel.setScaleY(0.84f);
   var popup=new PopupWindow(panel,dp(220),-2,true);
   popup.setAnimationStyle(0);
-  popup.setBackgroundDrawable(rounded(surface,26));popup.setOutsideTouchable(true);popup.setElevation(dp(16));
+  popup.setBackgroundDrawable(glass(dark?0xd8222228:0xe8f6f6fa));popup.setOutsideTouchable(true);popup.setElevation(dp(16));
   for(String option:new String[]{"Calls","Missed","Unknown"}){
    int index=option.equals("Calls")?0:option.equals("Missed")?1:2;
    var item=label((current.equals(option)?"✓   ":"     ")+(index==2?"Unknown Callers":option),17,white);
