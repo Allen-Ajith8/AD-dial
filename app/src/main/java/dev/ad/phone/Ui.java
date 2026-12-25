@@ -13,6 +13,7 @@ class Ui {
  String digits="";
  EditText input;
  ListView list;
+ IndexBar indexBar;
  String[] rows;
  GlassStage glassStage;
  FrameLayout contentStage;
@@ -190,6 +191,7 @@ class Ui {
     int nextStop=Arrays.asList(next).indexOf("stop");
     if(nextList>=0&&nextStop>nextList){
      rows=next;start=nextList+1;end=nextStop;
+     if(indexBar!=null)indexBar.index(rows,start,end);
      ((BaseAdapter)list.getAdapter()).notifyDataSetChanged();
      return;
     }
@@ -218,7 +220,7 @@ class Ui {
    LinearLayout newPage=new LinearLayout(p);newPage.setOrientation(LinearLayout.VERTICAL);
    contentStage.addView(newPage,new FrameLayout.LayoutParams(-1,-1));
    currentPage=newPage;
-   list=null;input=null;keypadDigits=null;keypadSub=null;keypadErase=null;
+   list=null;input=null;indexBar=null;keypadDigits=null;keypadSub=null;keypadErase=null;
    buildingKeypad=(newTab==2);
    for(int i=0;i<rows.length-1;i++){
     String line=rows[i];
@@ -239,7 +241,7 @@ class Ui {
     if(line.equals("list")){
      start=i+1;end=Arrays.asList(rows).indexOf("stop");i=end;
      list=new ListView(p);list.setDivider(null);list.setVerticalScrollBarEnabled(false);
-     list.setClipToPadding(false);list.setPadding(0,0,0,dp(90));
+     list.setClipToPadding(false);list.setPadding(0,0,newTab==1?dp(22):0,dp(90));
      list.setOnScrollListener(new AbsListView.OnScrollListener(){
       public void onScrollStateChanged(AbsListView view,int scrollState){if(glassStage!=null)glassStage.invalidate();}
       public void onScroll(AbsListView view,int first,int visible,int total){if(glassStage!=null)glassStage.invalidate();}
@@ -250,7 +252,34 @@ class Ui {
       public long getItemId(int pos){return pos;}
       public View getView(int pos,View v,ViewGroup parent){return row(rows[start+pos]);}
      });
-     newPage.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+     if(newTab==1){
+      var listWrap=new FrameLayout(p);
+      listWrap.addView(list,new FrameLayout.LayoutParams(-1,-1));
+      var bubble=label("",28,white);
+      bubble.setTypeface(Typeface.DEFAULT_BOLD);
+      bubble.setBackground(glass(dark?0xd8282830:0xe8f4f4f8));
+      bubble.setElevation(dp(8));
+      bubble.setVisibility(View.INVISIBLE);bubble.setAlpha(0f);bubble.setScaleX(0.85f);bubble.setScaleY(0.85f);
+      listWrap.addView(bubble,new FrameLayout.LayoutParams(dp(56),dp(56),Gravity.CENTER));
+      indexBar=new IndexBar(p,blue,dp(10));
+      indexBar.index(rows,start,end);
+      indexBar.listener=new IndexBar.Listener(){
+       public void onLetter(char letter,int pos,float frac){
+        if(pos>=0){list.setSelectionFromTop(pos,0);if(glassStage!=null)glassStage.invalidate();}
+        bubble.setText(String.valueOf(letter));
+        Motion.toggleSpring(bubble,true);
+       }
+       public void onRelease(){
+        Motion.toggleSpring(bubble,false);
+       }
+      };
+      var ilp=new FrameLayout.LayoutParams(dp(22),-1,Gravity.END);
+      ilp.topMargin=dp(8);ilp.bottomMargin=dp(86);
+      listWrap.addView(indexBar,ilp);
+      newPage.addView(listWrap,new LinearLayout.LayoutParams(-1,0,1));
+     }else{
+      newPage.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+     }
      if(!crossFade)list.setSelectionFromTop(old,y);
      continue;
     }
@@ -279,7 +308,7 @@ class Ui {
   rows=next;digits="";
   boolean prevActive=wasActive,prevIncoming=wasIncoming,prevTones=wasTones;
   tabBar=null;glassStage=null;contentStage=null;currentPage=null;lastTab=-1;activeTab=-1;lastFilterTitle="";keypadDigits=null;keypadSub=null;keypadErase=null;lastBanner="";buildingKeypad=false;
-  list=null;input=null;root.removeAllViews();
+  list=null;input=null;indexBar=null;root.removeAllViews();
   root.setContentDescription(null);
   boolean incoming=Arrays.asList(rows).contains("incoming");
   boolean isTones=Arrays.stream(rows).anyMatch(s->s.startsWith("digit\t"));
@@ -558,6 +587,18 @@ class Ui {
   return strip;
  }
  View row(String line){
+  if(line.startsWith("alpha\t")){
+   var header=new LinearLayout(p);header.setOrientation(LinearLayout.VERTICAL);
+   header.setPadding(dp(8),dp(12),dp(8),dp(2));
+   var letter=label(line.substring(6),14,grey);
+   letter.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+   letter.setTypeface(Typeface.DEFAULT_BOLD);
+   header.addView(letter,-1,dp(22));
+   var lineView=new View(p);
+   lineView.setBackgroundColor(dark?0x22ffffff:0x18000000);
+   header.addView(lineView,-1,Math.max(1,dp(1)/2));
+   return header;
+  }
   if(line.startsWith("control\t"))return controls(line);
   if(line.startsWith("tab\t")||line.startsWith("selected\t"))return tabBar;
   if(line.startsWith("favorites|"))return favorites(line);

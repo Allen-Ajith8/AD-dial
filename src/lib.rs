@@ -230,6 +230,7 @@ impl Model {
                     continue;
                 }
                 let mut count = 0;
+                let mut last_letter: Option<char> = None;
                 let mut pending: Option<(String, String, String, String, String, String, String, bool, usize)> = None;
                 for row in lines.clone() {
                     let v: Vec<_> = row.split('\t').collect();
@@ -249,8 +250,20 @@ impl Model {
                     {
                         continue;
                     }
-                    if count == 0 {
+                    if count == 0 && !(self.tab == 1 && kind == "C") {
                         writeln!(out, "section\t{label}").unwrap()
+                    }
+                    if self.tab == 1 && kind == "C" {
+                        let ch = text
+                            .chars()
+                            .next()
+                            .map(|c| c.to_ascii_uppercase())
+                            .filter(|c| c.is_ascii_uppercase())
+                            .unwrap_or('#');
+                        if last_letter != Some(ch) {
+                            writeln!(out, "alpha\t{ch}").unwrap();
+                            last_letter = Some(ch);
+                        }
                     }
                     if kind == "F" {
                         if count == 0 {
@@ -448,5 +461,16 @@ mod tests {
         assert!(m.screen(data).contains("match\tMom\t+15550199\t0\tkey1"));
         m.event("set:2539");
         assert!(m.screen(data).contains("match\tAlex\t9876543210\t0\tkey2"));
+    }
+    #[test]
+    fn contacts_alpha_headers() {
+        let mut m = Model::default();
+        m.event("tab:1");
+        let data = "idle\t\tdnfrp\nC\tAlex\t111\t0\t111\tk1\nC\tAnn\t222\t0\t222\tk2\nC\tMom\t333\t0\t333\tk3\nC\t911\t911\t0\t911\tk4";
+        let s = m.screen(data);
+        assert!(s.contains("alpha\tA\ncontact\tAlex"));
+        assert!(s.contains("alpha\tM\ncontact\tMom"));
+        assert!(s.contains("alpha\t#\ncontact\t911"));
+        assert!(!s.contains("section\tContacts"));
     }
 }
