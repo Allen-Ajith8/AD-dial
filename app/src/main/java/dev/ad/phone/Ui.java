@@ -389,7 +389,7 @@ class Ui {
   tabBar=new LinearLayout(p);tabBar.setGravity(17);tabBar.setPadding(dp(12),dp(10),dp(12),dp(10));
   pillTrack=new FrameLayout(p);pillTrack.setPadding(dp(4),dp(4),dp(4),dp(4));
   pillTrack.setBackground(glass(glassBarTint()));pillTrack.setElevation(dp(6));
-  pillIndicator=new View(p);pillIndicator.setBackground(glass(pillHighlight()));
+  pillIndicator=new View(p);pillIndicator.setBackground(rounded(dark?0x34ffffff:0x20000000,26));
   pillTrack.addView(pillIndicator,new FrameLayout.LayoutParams(0,-1));
   pillTabs=new LinearLayout(p);pillTabs.setOrientation(LinearLayout.HORIZONTAL);
   pillTrack.addView(pillTabs,new FrameLayout.LayoutParams(-1,-1));
@@ -496,24 +496,28 @@ class Ui {
   }
  }
  void menu(View anchor,String current){
-  var panel=new LinearLayout(p);panel.setOrientation(1);panel.setPadding(dp(9),dp(8),dp(9),dp(8));
+  var panel=new LinearLayout(p);panel.setOrientation(1);panel.setPadding(dp(8),dp(8),dp(8),dp(8));
+  var bg=rounded(dark?0xf01e1e24:0xf5f8f8fc,22);
+  bg.setStroke(Math.max(1,dp(1)),dark?0x38ffffff:0x22000000);
+  panel.setBackground(bg);panel.setClipToOutline(true);panel.setElevation(dp(16));
   panel.setAlpha(0f);panel.setScaleX(0.84f);panel.setScaleY(0.84f);
   var popup=new PopupWindow(panel,dp(220),-2,true);
   popup.setAnimationStyle(0);
-  popup.setBackgroundDrawable(glass(dark?0xd8222228:0xe8f6f6fa));popup.setOutsideTouchable(true);popup.setElevation(dp(16));
+  popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+  popup.setOutsideTouchable(true);popup.setElevation(0);
   for(String option:new String[]{"Calls","Missed","Unknown"}){
    int index=option.equals("Calls")?0:option.equals("Missed")?1:2;
    var item=label((current.equals(option)?"✓   ":"     ")+(index==2?"Unknown Callers":option),17,white);
-   item.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);item.setPadding(dp(10),0,0,0);
-   if(current.equals(option))item.setBackground(rounded(highlight,18));
-   Motion.attachRow(item,highlight,dp(16));
+   item.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);item.setPadding(dp(12),0,0,0);
+   if(current.equals(option))item.setBackground(rounded(dark?0x28ffffff:0x16000000,14));
+   Motion.attachRow(item,highlight,dp(14));
    item.setOnClickListener(v->{
     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
     Motion.springPopOut(panel,()->{popup.dismiss();p.dispatch("filter:"+index);});
    });
    panel.addView(item,-1,dp(48));
   }
-  popup.showAsDropDown(anchor,0,dp(6),Gravity.END);
+  popup.showAsDropDown(anchor,0,dp(8),Gravity.END);
   panel.post(()->Motion.springPopIn(panel));
  }
  View avatar(String name,int size){
