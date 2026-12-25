@@ -313,7 +313,8 @@ class Ui {
   boolean incoming=Arrays.asList(rows).contains("incoming");
   boolean isTones=Arrays.stream(rows).anyMatch(s->s.startsWith("digit\t"));
   String name=rows[0].substring(7);
-  PosterArt art=new PosterArt(name,incoming);
+  boolean posterTitle=incoming||!compactCall();
+  PosterArt art=new PosterArt(name,incoming,posterTitle,!incoming);
   root.setBackground(art);
   Telecom t=Telecom.instance;
   ringId=t==null?0:t.id;
@@ -352,6 +353,9 @@ class Ui {
     root.addView(new Space(p),-1,dp(compactCall()?8:48));continue;
    }
    if(line.startsWith("caller\t")){
+    if(posterTitle){
+     root.addView(new Space(p),-1,dp(32));continue;
+    }
     var caller=label(line.substring(7),36,white);
     caller.setTypeface(Typeface.create("sans-serif-medium",0));
     caller.setAutoSizeTextTypeUniformWithConfiguration(17,36,1,android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -683,12 +687,15 @@ class Ui {
       break;
      }
      v.setTextColor(active?0xdfffffff:grey);h=32;
+     if(active)v.setShadowLayer(dp(4),0,dp(1),0x88000000);
      if(active&&text.equals("Connected")&&Telecom.instance!=null&&Telecom.instance.primary!=null){
       long since=Telecom.instance.primary.getDetails().getConnectTimeMillis();
       if(since>0){
        var timer=new Chronometer(p);
        timer.setBase(android.os.SystemClock.elapsedRealtime()-Math.max(0,System.currentTimeMillis()-since));
-       timer.setGravity(17);timer.setTextColor(0xdfffffff);timer.setTextSize(19);timer.start();control=timer;
+       timer.setGravity(17);timer.setTextColor(0xdfffffff);timer.setTextSize(19);
+       timer.setShadowLayer(dp(4),0,dp(1),0x88000000);
+       timer.start();control=timer;
       }
      }
      break;

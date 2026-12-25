@@ -10,8 +10,11 @@ final class PosterArt extends Drawable {
  final TextPaint title=new TextPaint(Paint.ANTI_ALIAS_FLAG);
  Posters.Photo photo;
  boolean depth=true;
- final boolean incoming;
- PosterArt(String name,boolean incoming){this.name=name;this.incoming=incoming;}
+ final boolean incoming,showTitle,dimScrim;
+ PosterArt(String name,boolean incoming){this(name,incoming,incoming,!incoming);}
+ PosterArt(String name,boolean incoming,boolean showTitle,boolean dimScrim){
+  this.name=name;this.incoming=incoming;this.showTitle=showTitle;this.dimScrim=dimScrim;
+ }
  void update(Posters.Photo next){photo=next;invalidateSelf();}
  public void draw(Canvas c){
   float w=getBounds().width(),h=getBounds().height();
@@ -26,7 +29,7 @@ final class PosterArt extends Drawable {
   RectF dst=new RectF();
   Bitmap mask=null;
   if(photo!=null){
-   var image=photo.image();mask=depth&&incoming?photo.mask():null;
+   var image=photo.image();mask=depth&&showTitle?photo.mask():null;
    float scale=Math.max(w/image.getWidth(),h/image.getHeight());
    float dw=image.getWidth()*scale,dh=image.getHeight()*scale;
    float x=(w-dw)/2,y=(h-dh)*.24f;
@@ -58,10 +61,20 @@ final class PosterArt extends Drawable {
    }
    dst.set(x,y,x+dw,y+dh);
    c.drawBitmap(image,null,dst,paint);
-   paint.setShader(new LinearGradient(0,0,0,h,new int[]{0x80000000,0x12000000,0x09000000,0xac000000},new float[]{0,.32f,.55f,1},Shader.TileMode.CLAMP));
+   if(dimScrim&&!showTitle){
+    c.drawColor(0x68000000);
+   }else{
+    int[] scrimColors=dimScrim
+      ? new int[]{0x8a000000,0x26000000,0x5c000000,0xd8000000}
+      : new int[]{0x80000000,0x12000000,0x09000000,0xac000000};
+    paint.setShader(new LinearGradient(0,0,0,h,scrimColors,new float[]{0,.32f,.55f,1},Shader.TileMode.CLAMP));
+    c.drawRect(0,0,w,h,paint);paint.setShader(null);
+   }
+  }else if(dimScrim){
+   paint.setShader(new LinearGradient(0,h*.42f,0,h,new int[]{0x00000000,0x44000000,0x8a000000},new float[]{0,.48f,1},Shader.TileMode.CLAMP));
    c.drawRect(0,0,w,h,paint);paint.setShader(null);
   }
-  if(!incoming)return;
+  if(!showTitle)return;
   title.setTextAlign(Paint.Align.CENTER);title.setColor(Color.WHITE);
   title.setTypeface(Typeface.create(Typeface.SANS_SERIF,650,false));
   title.setLetterSpacing(-.035f);
@@ -91,8 +104,10 @@ final class PosterArt extends Drawable {
    paint.setBlendMode(BlendMode.DST_OUT);c.drawBitmap(mask,null,dst,paint);paint.setBlendMode(null);c.restore();
   }
   c.restoreToCount(layer);
-  title.setTypeface(Typeface.DEFAULT);title.setLetterSpacing(0);title.setTextSize(Math.min(w*.048f,h*.03f));
-  title.setColor(0xeaffffff);c.drawText("Incoming call",w*.5f,baseline-size*.86f-h*.012f,title);
+  if(incoming){
+   title.setTypeface(Typeface.DEFAULT);title.setLetterSpacing(0);title.setTextSize(Math.min(w*.048f,h*.03f));
+   title.setColor(0xeaffffff);c.drawText("Incoming call",w*.5f,baseline-size*.86f-h*.012f,title);
+  }
  }
  void glow(Canvas c,float w,float h,float x,float y,float r,int color){
   paint.setShader(new RadialGradient(w*x,h*y,h*r,new int[]{color,color&0xffffff},null,Shader.TileMode.CLAMP));
