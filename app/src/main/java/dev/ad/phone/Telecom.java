@@ -1,6 +1,8 @@
 package dev.ad.phone;
 import android.app.*;
 import android.content.*;
+import android.os.OutcomeReceiver;
+import android.os.PowerManager;
 import android.telecom.*;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -9,6 +11,9 @@ public class Telecom extends InCallService {
  static Telecom instance;
  Call primary;
  long id;
+ CallEndpoint activeEndpoint;
+ List<CallEndpoint> endpoints=List.of();
+ PowerManager.WakeLock proximityLock;
  final List<Call> live=new ArrayList<>();
  final Call.Callback cb=new Call.Callback(){
   public void onStateChanged(Call c,int s){refresh();}
@@ -31,7 +36,45 @@ public class Telecom extends InCallService {
   refresh();
  }
  public void onCallAudioStateChanged(CallAudioState a){if(primary!=null)refresh();}
+ public void onCallEndpointChanged(CallEndpoint callEndpoint){activeEndpoint=callEndpoint;refresh();}
+ public void onAvailableCallEndpointsChanged(List<CallEndpoint> availableEndpoints){
+  endpoints=availableEndpoints==null?List.of():new ArrayList<>(availableEndpoints);
+  refresh();
+ }
+ boolean isSpeaker(){
+  if(activeEndpoint!=null)return activeEndpoint.getEndpointType()==CallEndpoint.TYPE_SPEAKER;
+  var a=getCallAudioState();
+  return a!=null&&a.getRoute()==CallAudioState.ROUTE_SPEAKER;
+ }
+ void selectEndpoint(CallEndpoint ep){
+  requestCallEndpointChange(ep,getMainExecutor(),new OutcomeReceiver<Void,CallEndpointException>(){
+   public void onResult(Void r){}
+   public void onError(CallEndpointException e){}
+  });
+ }
+ void updateProximity(){
+  boolean onEarpiece=activeEndpoint!=null
+    ? activeEndpoint.getEndpointType()==CallEndpoint.TYPE_EARPIECE
+    : (getCallAudioState()==null||getCallAudioState().getRoute()==CallAudioState.ROUTE_EARPIECE);
+  boolean shouldHold=primary!=null&&state(primary)!=Call.STATE_RINGING&&state(primary)!=Call.STATE_DISCONNECTED&&onEarpiece;
+  try{
+   if(shouldHold){
+    if(proximityLock==null){
+     PowerManager pm=getSystemService(PowerManager.class);
+     if(pm!=null&&pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)){
+      proximityLock=pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,"dev.ad.phone:proximity");
+     }
+    }
+    if(proximityLock!=null&&!proximityLock.isHeld())proximityLock.acquire();
+   }else if(proximityLock!=null&&proximityLock.isHeld()){
+    proximityLock.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY);
+   }
+  }catch(RuntimeException ignored){}
+ }
  public void onDestroy(){
+  if(proximityLock!=null&&proximityLock.isHeld()){
+   try{proximityLock.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY);}catch(RuntimeException ignored){}
+  }
   if(instance==this){instance=null;live.clear();refresh();}
   super.onDestroy();
  }
@@ -67,7 +110,7 @@ public class Telecom extends InCallService {
   Call h=held();
   String heldName=h==null?"":Core.safe(nameOf(h));
   return label()+"\t"+Core.safe(name())+"\t"+(a!=null&&a.isMuted()?"m":"")+
-    (a!=null&&a.getRoute()==8?"s":"")+(primary.getDetails().can(Call.Details.CAPABILITY_HOLD)?"h":"")+
+    (isSpeaker()?"s":"")+(primary.getDetails().can(Call.Details.CAPABILITY_HOLD)?"h":"")+
     (h!=null?"w":"")+(!primary.getConferenceableCalls().isEmpty()||primary.getDetails().can(Call.Details.CAPABILITY_MERGE_CONFERENCE)?"c":"")+"\t"+heldName;
  }
  PendingIntent button(String action){
@@ -79,6 +122,7 @@ public class Telecom extends InCallService {
   Call next=i<0?null:live.get(i);
   if(next!=primary){id=System.nanoTime();Core.event("idle");}
   primary=next;
+  updateProximity();
   if(primary==null)nm.cancel(12);
   else {
    boolean ring=state(primary)==Call.STATE_RINGING;
