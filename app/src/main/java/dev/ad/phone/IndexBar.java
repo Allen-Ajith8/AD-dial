@@ -12,14 +12,16 @@ import java.util.Arrays;
 final class IndexBar extends View {
  static final String LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
  final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
- final int[] letterPos = new int[LETTERS.length()];
+ final int[] letterStart = new int[LETTERS.length()];
+ final int[] letterEnd = new int[LETTERS.length()];
  final int baseColor;
  final float baseSize;
  int active = -1;
+ int lastPos = -1;
  Listener listener;
 
  interface Listener {
-  void onLetter(char letter, int adapterPos, float yFraction);
+  void onScrub(char letter, int adapterPos, float fingerY);
   void onRelease();
  }
 
@@ -31,28 +33,39 @@ final class IndexBar extends View {
   paint.setTextAlign(Paint.Align.CENTER);
   paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
   paint.setTextSize(textSizePx);
-  Arrays.fill(letterPos, -1);
+  Arrays.fill(letterStart, -1);
+  Arrays.fill(letterEnd, -1);
  }
 
  void index(String[] rows, int start, int end) {
-  Arrays.fill(letterPos, -1);
+  Arrays.fill(letterStart, -1);
+  Arrays.fill(letterEnd, -1);
+  int count = Math.max(0, end - start);
   for (int i = start; i < end && i < rows.length; i++) {
    String line = rows[i];
    if (line.startsWith("alpha\t") && line.length() > 6) {
     char ch = Character.toUpperCase(line.charAt(6));
     int idx = LETTERS.indexOf(ch);
     if (idx < 0) idx = LETTERS.length() - 1;
-    if (letterPos[idx] < 0) letterPos[idx] = i - start;
+    if (letterStart[idx] < 0) letterStart[idx] = i - start;
    }
   }
+  int prevIdx = -1;
+  for (int i = 0; i < LETTERS.length(); i++) {
+   if (letterStart[i] >= 0) {
+    if (prevIdx >= 0) letterEnd[prevIdx] = Math.max(letterStart[prevIdx], letterStart[i] - 1);
+    prevIdx = i;
+   }
+  }
+  if (prevIdx >= 0) letterEnd[prevIdx] = Math.max(letterStart[prevIdx], count - 1);
   invalidate();
  }
 
- private int nearestPos(int idx) {
-  if (letterPos[idx] >= 0) return letterPos[idx];
+ private int nearestStart(int idx) {
+  if (letterStart[idx] >= 0) return letterStart[idx];
   for (int d = 1; d < LETTERS.length(); d++) {
-   if (idx + d < LETTERS.length() && letterPos[idx + d] >= 0) return letterPos[idx + d];
-   if (idx - d >= 0 && letterPos[idx - d] >= 0) return letterPos[idx - d];
+   if (idx + d < LETTERS.length() && letterStart[idx + d] >= 0) return letterStart[idx + d];
+   if (idx - d >= 0 && letterStart[idx - d] >= 0) return letterStart[idx - d];
   }
   return -1;
  }
@@ -71,7 +84,7 @@ final class IndexBar extends View {
    boolean isActive = (i == active);
    paint.setTextSize(isActive ? baseSize * 1.35f : baseSize);
    paint.setColor(baseColor);
-   paint.setAlpha(isActive ? 255 : (letterPos[i] >= 0 ? 235 : 130));
+   paint.setAlpha(isActive ? 255 : (letterStart[i] >= 0 ? 235 : 130));
    float cy = pad + step * (i + 0.5f);
    c.drawText(LETTERS, i, i + 1, cx, cy + baselineOffset, paint);
   }
@@ -80,23 +93,41 @@ final class IndexBar extends View {
  @Override
  public boolean onTouchEvent(MotionEvent e) {
   int action = e.getActionMasked();
+  if (action == MotionEvent.ACTION_DOWN) {
+   if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+   lastPos = -1;
+  }
   if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
    int h = getHeight();
    if (h <= 0) return true;
    float pad = baseSize * 0.8f;
    float usable = Math.max(1f, h - pad * 2f);
-   float frac = Math.max(0f, Math.min(1f, (e.getY() - pad) / usable));
-   int idx = Math.max(0, Math.min(LETTERS.length() - 1, (int) (frac * LETTERS.length())));
-   if (idx != active) {
+   float frac = Math.max(0f, Math.min(0.9999f, (e.getY() - pad) / usable));
+   float exact = frac * LETTERS.length();
+   int idx = Math.max(0, Math.min(LETTERS.length() - 1, (int) exact));
+   float within = Math.max(0f, Math.min(1f, exact - idx));
+   int pos;
+   if (letterStart[idx] >= 0) {
+    pos = letterStart[idx] + Math.round(within * Math.max(0, letterEnd[idx] - letterStart[idx]));
+   } else {
+    pos = nearestStart(idx);
+   }
+   boolean letterChanged = (idx != active);
+   if (letterChanged) {
     active = idx;
     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-    if (listener != null) listener.onLetter(LETTERS.charAt(idx), nearestPos(idx), frac);
     invalidate();
+   }
+   if (listener != null && (letterChanged || pos != lastPos || action == MotionEvent.ACTION_MOVE)) {
+    lastPos = pos;
+    listener.onScrub(LETTERS.charAt(idx), pos, e.getY());
    }
    return true;
   }
   if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+   if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
    active = -1;
+   lastPos = -1;
    invalidate();
    if (listener != null) listener.onRelease();
    return true;

@@ -242,7 +242,7 @@ class Ui {
     if(line.equals("list")){
      start=i+1;end=Arrays.asList(rows).indexOf("stop");i=end;
      list=new ListView(p);list.setDivider(null);list.setVerticalScrollBarEnabled(false);
-     list.setClipToPadding(false);list.setPadding(0,0,newTab==1?dp(22):0,dp(90));
+     list.setClipToPadding(false);list.setPadding(0,0,newTab==1?dp(26):0,dp(90));
      list.setOnScrollListener(new AbsListView.OnScrollListener(){
       public void onScrollStateChanged(AbsListView view,int scrollState){if(glassStage!=null)glassStage.invalidate();}
       public void onScroll(AbsListView view,int first,int visible,int total){if(glassStage!=null)glassStage.invalidate();}
@@ -256,25 +256,30 @@ class Ui {
      if(newTab==1){
       var listWrap=new FrameLayout(p);
       listWrap.addView(list,new FrameLayout.LayoutParams(-1,-1));
-      var bubble=label("",28,white);
+      var bubble=label("",26,white);
       bubble.setTypeface(Typeface.DEFAULT_BOLD);
       bubble.setBackground(glass(dark?0xd8282830:0xe8f4f4f8));
       bubble.setElevation(dp(8));
       bubble.setVisibility(View.INVISIBLE);bubble.setAlpha(0f);bubble.setScaleX(0.85f);bubble.setScaleY(0.85f);
-      listWrap.addView(bubble,new FrameLayout.LayoutParams(dp(56),dp(56),Gravity.CENTER));
+      var blp=new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.END|Gravity.TOP);
+      blp.rightMargin=dp(38);
+      listWrap.addView(bubble,blp);
       indexBar=new IndexBar(p,blue,dp(10));
       indexBar.index(rows,start,end);
       indexBar.listener=new IndexBar.Listener(){
-       public void onLetter(char letter,int pos,float frac){
+       public void onScrub(char letter,int pos,float fingerY){
         if(pos>=0){list.setSelectionFromTop(pos,0);if(glassStage!=null)glassStage.invalidate();}
         bubble.setText(String.valueOf(letter));
+        int maxY=Math.max(0,listWrap.getHeight()-dp(146));
+        float targetY=Math.max(dp(4),Math.min(maxY,fingerY-dp(18)));
+        bubble.setTranslationY(targetY);
         Motion.toggleSpring(bubble,true);
        }
        public void onRelease(){
         Motion.toggleSpring(bubble,false);
        }
       };
-      var ilp=new FrameLayout.LayoutParams(dp(22),-1,Gravity.END);
+      var ilp=new FrameLayout.LayoutParams(dp(28),-1,Gravity.END);
       ilp.topMargin=dp(8);ilp.bottomMargin=dp(86);
       listWrap.addView(indexBar,ilp);
       newPage.addView(listWrap,new LinearLayout.LayoutParams(-1,0,1));
