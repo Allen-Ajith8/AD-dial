@@ -499,9 +499,10 @@ class Ui {
    if(cell.equals("favorites"))continue;
    var f=cell.split("\t",-1);
    var box=new LinearLayout(p);box.setOrientation(1);box.setGravity(17);
-   box.addView(avatar(f[1],52),dp(52),dp(52));
+   View av=avatar(f[1],52);
+   box.addView(av,dp(52),dp(52));
    box.addView(label(f[1].split(" ")[0],13,white),dp(68),dp(26));
-   Motion.attachPress(box,0.89f,0.82f);
+   Motion.attachButton(box,av,0.88f,dp(52));
    box.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.showDetails(f);});strip.addView(box,dp(72),dp(86));
   }
   return sc;
@@ -547,7 +548,10 @@ class Ui {
    group.addView(button,dp(size),dp(size));
    group.addView(label(title,14,white),-1,dp(29));
    if(action.equals("disabled")){group.setEnabled(false);group.setAlpha(.44f);}
-   else bind(group,action);
+   else{
+    Motion.attachButton(group,button,0.88f,dp(size));
+    group.setOnClickListener(a->{a.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.dispatch(action);});
+   }
    strip.addView(group,dp(cell),dp(size+(compactCall()?31:44)));
   }
   return strip;

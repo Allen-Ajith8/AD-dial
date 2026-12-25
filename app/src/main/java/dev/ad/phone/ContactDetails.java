@@ -381,7 +381,7 @@ final class ContactDetails extends Dialog {
  View quick(String icon,String text){
   var box=column();box.setGravity(Gravity.CENTER);
   box.setBackground(panel());
-  Motion.attachPress(box,0.90f,0.78f);
+  Motion.attachPress(box,0.90f,u.dp(21));
   box.addView(u.image(icon,null,23,u.white),-1,u.dp(30));
   box.addView(u.label(text,13,u.white),-1,u.dp(21));
   return box;

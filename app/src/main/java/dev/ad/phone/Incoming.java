@@ -21,7 +21,10 @@ final class Incoming {
    var icon=u.image(action,null,23,Color.WHITE);icon.setBackground(u.glass(0x483c485f));
    item.addView(icon,u.dp(48),u.dp(48));item.addView(u.label(text,13,Color.WHITE),-1,u.dp(28));
    if(action.equals("message")&&number.isEmpty()&&call!=null)item.setAlpha(.45f);
-   else u.bind(item,action);
+   else{
+    Motion.attachButton(item,icon,0.88f,u.dp(48));
+    item.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.dispatch(action);});
+   }
    actions.addView(item,new LinearLayout.LayoutParams(0,-2,1));
   }
   u.root.addView(actions,-1,-2);

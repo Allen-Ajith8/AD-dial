@@ -153,18 +153,33 @@ final class Motion {
   txSpring(v).to(targetX, STIFF_PILL, 0.74f);
  }
 
- static void attachPress(View v, float pressedScale, float pressedAlpha) {
-  v.setOnTouchListener((a, e) -> {
+ static void attachButton(View touchTarget, View flashTarget, float pressedScale, int radiusPx) {
+  GradientDrawable fg = new GradientDrawable();
+  fg.setColor(0xffffffff);
+  fg.setCornerRadius(radiusPx);
+  fg.setAlpha(0);
+  flashTarget.setForeground(fg);
+  touchTarget.setOnTouchListener((a, e) -> {
    int action = e.getActionMasked();
+   Spring fgSpring = of(flashTarget, "btnFg", fg.getAlpha(), 0.6f,
+     val -> fg.setAlpha(Math.max(0, Math.min(255, Math.round(val)))));
    if (action == MotionEvent.ACTION_DOWN) {
-    scaleSpring(a).to(pressedScale, STIFF_TAP, 0.85f);
-    alphaSpring(a).to(pressedAlpha, 700f, 1.0f);
+    fgSpring.snap(76f);
+    scaleSpring(flashTarget).to(pressedScale, 840f, 0.85f);
    } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-    scaleSpring(a).to(1f, STIFF_TAP, DAMP_TAP);
-    alphaSpring(a).to(1f, 500f, 0.95f);
+    scaleSpring(flashTarget).to(1f, STIFF_TAP, 0.62f);
+    fgSpring.to(0f, 150f, 1.0f);
    }
    return false;
   });
+ }
+
+ static void attachPress(View v, float pressedScale, float pressedAlpha) {
+  attachButton(v, v, pressedScale, 1000);
+ }
+
+ static void attachPress(View v, float pressedScale, int radiusPx) {
+  attachButton(v, v, pressedScale, radiusPx);
  }
 
  static void attachRow(View v, int highlightColor, int radiusPx) {
