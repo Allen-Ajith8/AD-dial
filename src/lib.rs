@@ -235,7 +235,42 @@ impl Model {
                     continue;
                 }
                 let mut count = 0;
-                let mut last_letter: Option<char> = None;
+                if self.tab == 1 && kind == "C" {
+                    let mut contacts: Vec<(char, String, String, String)> = Vec::new();
+                    for row in lines.clone() {
+                        let v: Vec<_> = row.split('\t').collect();
+                        if v.len() < 5 || v[0] != "C" {
+                            continue;
+                        }
+                        let text = clean(v[1]);
+                        let ch = text
+                            .chars()
+                            .next()
+                            .map(|c| c.to_ascii_uppercase())
+                            .filter(|c| c.is_ascii_uppercase())
+                            .unwrap_or('#');
+                        contacts.push((ch, text, number(v[2]), clean(v.get(5).unwrap_or(&""))));
+                    }
+                    contacts.sort_by(|a, b| {
+                        (a.0 == '#')
+                            .cmp(&(b.0 == '#'))
+                            .then_with(|| a.0.cmp(&b.0))
+                            .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
+                    });
+                    let mut last_letter: Option<char> = None;
+                    for (ch, text, n, key) in contacts {
+                        if last_letter != Some(ch) {
+                            writeln!(out, "alpha\t{ch}").unwrap();
+                            last_letter = Some(ch);
+                        }
+                        writeln!(out, "contact\t{text}\t{n}\t{n}\t{key}").unwrap();
+                        count += 1;
+                    }
+                    if count == 0 {
+                        writeln!(out, "caption\tNo matching {}", label.to_lowercase()).unwrap();
+                    }
+                    continue;
+                }
                 let mut pending: Option<(String, String, String, String, String, String, String, bool, usize, String)> = None;
                 for row in lines.clone() {
                     let v: Vec<_> = row.split('\t').collect();
@@ -255,20 +290,8 @@ impl Model {
                     {
                         continue;
                     }
-                    if count == 0 && !(self.tab == 1 && kind == "C") {
+                    if count == 0 {
                         writeln!(out, "section\t{label}").unwrap()
-                    }
-                    if self.tab == 1 && kind == "C" {
-                        let ch = text
-                            .chars()
-                            .next()
-                            .map(|c| c.to_ascii_uppercase())
-                            .filter(|c| c.is_ascii_uppercase())
-                            .unwrap_or('#');
-                        if last_letter != Some(ch) {
-                            writeln!(out, "alpha\t{ch}").unwrap();
-                            last_letter = Some(ch);
-                        }
                     }
                     if kind == "F" {
                         if count == 0 {
@@ -471,11 +494,12 @@ mod tests {
     fn contacts_alpha_headers() {
         let mut m = Model::default();
         m.event("tab:1");
-        let data = "idle\t\tdnfrp\nC\tAlex\t111\t0\t111\tk1\nC\tAnn\t222\t0\t222\tk2\nC\tMom\t333\t0\t333\tk3\nC\t911\t911\t0\t911\tk4";
+        let data = "idle\t\tdnfrp\nC\t911\t911\t0\t911\tk4\nC\tMom\t333\t0\t333\tk3\nC\tAnn\t222\t0\t222\tk2\nC\tAlex\t111\t0\t111\tk1";
         let s = m.screen(data);
-        assert!(s.contains("alpha\tA\ncontact\tAlex"));
-        assert!(s.contains("alpha\tM\ncontact\tMom"));
-        assert!(s.contains("alpha\t#\ncontact\t911"));
+        let idx_a = s.find("alpha\tA\ncontact\tAlex").unwrap();
+        let idx_m = s.find("alpha\tM\ncontact\tMom").unwrap();
+        let idx_hash = s.find("alpha\t#\ncontact\t911").unwrap();
+        assert!(idx_a < idx_m && idx_m < idx_hash);
         assert!(!s.contains("section\tContacts"));
     }
     #[test]
