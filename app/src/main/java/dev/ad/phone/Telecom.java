@@ -43,8 +43,10 @@ public class Telecom extends InCallService {
   if(d.getHandlePresentation()!=TelecomManager.PRESENTATION_ALLOWED||d.getHandle()==null||!"tel".equals(d.getHandle().getScheme()))return "";
   return d.getHandle().getSchemeSpecificPart();
  }
- String name(){
-  var d=primary.getDetails();
+ String name(){return nameOf(primary);}
+ String nameOf(Call c){
+  if(c==null)return "Unknown caller";
+  var d=c.getDetails();
   if(d.hasProperty(Call.Details.PROPERTY_CONFERENCE))return "Conference";
   if(d.getHandlePresentation()!=TelecomManager.PRESENTATION_ALLOWED)return "Private number";
   if(d.getContactDisplayName()!=null)return d.getContactDisplayName().toString();
@@ -62,9 +64,11 @@ public class Telecom extends InCallService {
  Call held(){for(Call c:live)if(c!=primary&&c.getParent()==null&&state(c)==Call.STATE_HOLDING)return c;return null;}
  String snapshot(){
   var a=getCallAudioState();
+  Call h=held();
+  String heldName=h==null?"":Core.safe(nameOf(h));
   return label()+"\t"+Core.safe(name())+"\t"+(a!=null&&a.isMuted()?"m":"")+
     (a!=null&&a.getRoute()==8?"s":"")+(primary.getDetails().can(Call.Details.CAPABILITY_HOLD)?"h":"")+
-    (held()!=null?"w":"")+(!primary.getConferenceableCalls().isEmpty()||primary.getDetails().can(Call.Details.CAPABILITY_MERGE_CONFERENCE)?"c":"");
+    (h!=null?"w":"")+(!primary.getConferenceableCalls().isEmpty()||primary.getDetails().can(Call.Details.CAPABILITY_MERGE_CONFERENCE)?"c":"")+"\t"+heldName;
  }
  PendingIntent button(String action){
   return PendingIntent.getBroadcast(this,action.hashCode(),new Intent(this,Actions.class).setAction(action).setIdentifier(""+id).putExtra("id",id),PendingIntent.FLAG_IMMUTABLE);

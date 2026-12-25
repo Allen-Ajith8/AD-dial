@@ -127,8 +127,13 @@ impl Model {
         let mode = fields.next().unwrap_or("");
         let name = clean(fields.next().unwrap_or(""));
         let flags = fields.next().unwrap_or("");
+        let held_name = clean(fields.next().unwrap_or(""));
         if mode != "idle" {
-            writeln!(out, "caller\t{name}\ncaption\t{mode}\nspace").unwrap();
+            writeln!(out, "caller\t{name}\ncaption\t{mode}").unwrap();
+            if mode != "Incoming call" && flags.contains('w') && !held_name.is_empty() {
+                writeln!(out, "held\t{held_name}\tswap").unwrap();
+            }
+            out.push_str("space\n");
             if mode == "Incoming call" {
                 out.push_str("incoming\n");
             } else if self.tones {
@@ -472,5 +477,13 @@ mod tests {
         assert!(s.contains("alpha\tM\ncontact\tMom"));
         assert!(s.contains("alpha\t#\ncontact\t911"));
         assert!(!s.contains("section\tContacts"));
+    }
+    #[test]
+    fn held_call_banner() {
+        let m = Model::default();
+        let with_held = m.screen("Connected\tMom\thw\tAlex");
+        assert!(with_held.contains("held\tAlex\tswap"));
+        let without_held = m.screen("Connected\tMom\th\t");
+        assert!(!without_held.contains("held\t"));
     }
 }

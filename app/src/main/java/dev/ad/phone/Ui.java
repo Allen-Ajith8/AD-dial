@@ -690,6 +690,34 @@ class Ui {
    header.addView(lineView,-1,Math.max(1,dp(1)/2));
    return header;
   }
+  if(line.startsWith("held\t")){
+   var f=line.split("\t",-1);
+   String heldName=f.length>1?f[1]:"";
+   String action=f.length>2?f[2]:"swap";
+   var wrap=new FrameLayout(p);
+   wrap.setPadding(dp(12),dp(10),dp(12),dp(2));
+   var pill=new LinearLayout(p);pill.setOrientation(LinearLayout.HORIZONTAL);
+   pill.setGravity(Gravity.CENTER_VERTICAL);
+   pill.setBackground(glass(0x52344758));
+   pill.setPadding(dp(16),dp(8),dp(10),dp(8));
+   pill.setElevation(dp(4));
+   var tag=label("On Hold  ·  ",13,0xc8ffffff);
+   pill.addView(tag,-2,-2);
+   var who=label(heldName,15,Color.WHITE);
+   who.setTypeface(Typeface.DEFAULT_BOLD);
+   who.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+   pill.addView(who,new LinearLayout.LayoutParams(0,-2,1));
+   var swap=label("Swap",13,Color.WHITE);
+   swap.setTypeface(Typeface.DEFAULT_BOLD);
+   swap.setBackground(rounded(0x36ffffff,14));
+   swap.setPadding(dp(12),dp(5),dp(12),dp(5));
+   var slp=new LinearLayout.LayoutParams(-2,-2);slp.leftMargin=dp(12);
+   pill.addView(swap,slp);
+   Motion.attachPress(pill,0.93f,1000);
+   pill.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.dispatch(action);});
+   wrap.addView(pill,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
+   return wrap;
+  }
   if(line.startsWith("control\t"))return controls(line);
   if(line.startsWith("tab\t")||line.startsWith("selected\t"))return tabBar;
   if(line.startsWith("favorites|"))return favorites(line);
