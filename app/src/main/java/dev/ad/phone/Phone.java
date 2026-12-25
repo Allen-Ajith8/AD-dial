@@ -16,6 +16,7 @@ public class Phone extends Activity {
  String data="",query="";
  int generation;
  Ui ui;
+ Tones tones;
  PosterEditor editor;
  ContactDetails details;
  ContactEdit editing;
@@ -39,6 +40,7 @@ public class Phone extends Activity {
   details.show();
  }
  protected void onDestroy(){
+  if(tones!=null)tones.release();
   if(sheet!=null)sheet.dismiss();
   if(editing!=null)editing.dismiss();
   if(details!=null)details.dismiss();
@@ -49,6 +51,7 @@ public class Phone extends Activity {
  boolean role(){return getSystemService(RoleManager.class).isRoleHeld(RoleManager.ROLE_DIALER);}
  public void onCreate(Bundle b){
   super.onCreate(b);
+  tones=new Tones(this);
   editor=new PosterEditor(this,b);
   ui=new Ui(this);
   setContentView(ui.root);
@@ -131,6 +134,12 @@ public class Phone extends Activity {
      }
      return;
     }
+    case "voicemail":
+     if(!role()){dispatch("role");return;}
+     if(!granted(CALL_PHONE)){requestPermissions(new String[]{CALL_PHONE},4);return;}
+     try{getSystemService(TelecomManager.class).placeCall(Uri.fromParts("voicemail","",null),new Bundle());}
+     catch(RuntimeException ex){message("Voicemail unavailable on this SIM.");}
+     return;
     case "role": startActivityForResult(getSystemService(RoleManager.class).createRequestRoleIntent(RoleManager.ROLE_DIALER),1);return;
     case "alerts": if(!granted(POST_NOTIFICATIONS))requestPermissions(new String[]{POST_NOTIFICATIONS},2);
       else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;

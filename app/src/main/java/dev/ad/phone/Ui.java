@@ -96,6 +96,7 @@ class Ui {
   if(!"key".equals(v.getTag()))Motion.attachPress(v,0.91f,0.76f);
   v.setOnClickListener(a->{
    a.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+   if(action.startsWith("key:")&&action.length()==5&&p.tones!=null)p.tones.play(action.charAt(4));
    if(keypadDigits!=null&&(action.startsWith("key:")||action.equals("del"))){
     if(handleKeypadEdit(action))return;
    }
@@ -724,6 +725,7 @@ class Ui {
       Motion.attachKey(box,dark||active?0xffffffff:0xff000000,dp(diameter));
       box.setTag("key");
       if(action.equals("key:0"))box.setOnLongClickListener(view->{p.dispatch("key:+");return true;});
+      if(action.equals("key:1"))box.setOnLongClickListener(view->{view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);p.dispatch("voicemail");return true;});
      }else if(kind.equals("green")||kind.equals("red")){
       control=image(action,text,Math.round(w*.47f),Color.WHITE);
       control.setBackground(glass(kind.equals("green")?0xff21c75a:0xffff3930));
