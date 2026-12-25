@@ -342,6 +342,7 @@ final class Motion {
  }
 
  static void popOutRight(View page, float toX, Runnable end) {
+  txSpring(page).snap(page.getTranslationX());
   alphaSpring(page).to(0.85f, 340f, 0.95f);
   txSpring(page).to(toX, 340f, 0.92f, end);
  }

@@ -21,26 +21,46 @@ final class ContactDetails extends Dialog {
  final dev.ad.phone.Phone p;
  final Ui u;
  final String name,number;
- final LinearLayout page,body,phonesSlot,posterSlot,recentsSlot,actionsSlot;
+ final FrameLayout page,posterHero;
+ final ImageView posterImg;
+ final LinearLayout body,phonesSlot,posterSlot,recentsSlot,actionsSlot;
+ final int touchSlop;
  boolean closing,starred,showAllRecents=false;
+ boolean edgeDown,dragging;
+ float downX,downY,lastX,velX;
+ long lastTime;
  List<CallEntry> loadedCalls=List.of();
  String resolvedId="";
 
  ContactDetails(dev.ad.phone.Phone phone,String[] row){
   super(phone,phone.ui.dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
   p=phone;u=p.ui;
+  touchSlop=ViewConfiguration.get(p).getScaledTouchSlop();
   name=row[1].isBlank()?"Unknown caller":row[1];number=row[2];
   if(getWindow()!=null){
    getWindow().setWindowAnimations(0);
    getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
   }
-  page=column();
+  page=new FrameLayout(p);
+  int bgBottom=u.dark?0xff0d1017:0xfff3f4f9;
   GradientDrawable wash=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,u.dark?
-    new int[]{0xff536781,0xff35445b,0xff171f2c,0xff0d1017}:
-    new int[]{0xffc3d8ef,0xffdce8f6,0xffedf1f8,0xfff3f4f9});
+    new int[]{0xff536781,0xff35445b,0xff171f2c,bgBottom}:
+    new int[]{0xffc3d8ef,0xffdce8f6,0xffedf1f8,bgBottom});
   page.setBackground(wash);
   page.setForceDarkAllowed(false);
-  page.setOnApplyWindowInsetsListener((v,w)->{
+
+  int heroH=u.dp(Math.max(260,p.getResources().getConfiguration().screenHeightDp*46/100));
+  posterHero=new FrameLayout(p);posterHero.setAlpha(0f);
+  posterImg=new ImageView(p);posterImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+  posterHero.addView(posterImg,new FrameLayout.LayoutParams(-1,-1));
+  var posterFade=new View(p);
+  posterFade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+    new int[]{0x66000000,0x10000000,bgBottom}));
+  posterHero.addView(posterFade,new FrameLayout.LayoutParams(-1,-1));
+  page.addView(posterHero,new FrameLayout.LayoutParams(-1,heroH,Gravity.TOP));
+
+  var foreground=column();
+  foreground.setOnApplyWindowInsetsListener((v,w)->{
    var in=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
    v.setPadding(in.left+u.dp(16),in.top+u.dp(6),in.right+u.dp(16),in.bottom);
    return w;
@@ -54,12 +74,13 @@ final class ContactDetails extends Dialog {
   var editContact=u.label("Edit",16,u.white);editContact.setBackground(u.glass(tint()));
   Motion.attachPress(editContact,0.90f,0.78f);
   editContact.setVisibility(View.INVISIBLE);toolbar.addView(editContact,u.dp(74),u.dp(44));
-  page.addView(toolbar,-1,-2);
+  foreground.addView(toolbar,-1,-2);
 
   var scroll=new ScrollView(p);scroll.setVerticalScrollBarEnabled(false);
   body=column();body.setGravity(Gravity.CENTER_HORIZONTAL);
   body.setPadding(0,u.dp(6),0,u.dp(28));
-  scroll.addView(body);page.addView(scroll,-1,-1);
+  scroll.addView(body);foreground.addView(scroll,-1,-1);
+  page.addView(foreground,new FrameLayout.LayoutParams(-1,-1));
   page.setAlpha(0f);
   setContentView(page);
   page.post(()->Motion.pushInRight(page,page.getWidth()>0?page.getWidth():u.dp(360)));
@@ -169,6 +190,10 @@ final class ContactDetails extends Dialog {
     resolvedId=id;
     starred=finalStarred;
     if(photo!=null){
+     posterImg.setImageBitmap(photo.image());
+     Motion.alphaSpring(posterHero).to(1f,260f,0.95f);
+     title.setTextColor(Color.WHITE);
+     title.setShadowLayer(u.dp(6),0,u.dp(2),0x88000000);
      var img=new ImageView(p);img.setImageBitmap(photo.image());img.setScaleType(ImageView.ScaleType.CENTER_CROP);
      img.setBackground(u.rounded(u.surface,56));img.setClipToOutline(true);
      body.removeView(avatar);body.addView(img,0,new LinearLayout.LayoutParams(u.dp(112),u.dp(112)));
@@ -365,6 +390,53 @@ final class ContactDetails extends Dialog {
 
  void openSms(String num){
   open(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("smsto",num,null)));
+ }
+
+ @Override
+ public boolean dispatchTouchEvent(MotionEvent ev){
+  int action=ev.getActionMasked();
+  if(action==MotionEvent.ACTION_DOWN){
+   if(!closing&&ev.getRawX()<=u.dp(36)){
+    edgeDown=true;dragging=false;
+    downX=lastX=ev.getRawX();downY=ev.getRawY();
+    velX=0f;lastTime=ev.getEventTime();
+   }else{
+    edgeDown=false;
+   }
+  }else if(edgeDown&&action==MotionEvent.ACTION_MOVE){
+   float dx=ev.getRawX()-downX,dy=ev.getRawY()-downY;
+   if(!dragging&&dx>touchSlop&&Math.abs(dx)>Math.abs(dy)*1.2f){
+    dragging=true;
+    MotionEvent cancel=MotionEvent.obtain(ev);
+    cancel.setAction(MotionEvent.ACTION_CANCEL);
+    super.dispatchTouchEvent(cancel);
+    cancel.recycle();
+   }
+   if(dragging){
+    velX=(ev.getRawX()-lastX)/Math.max(1f,ev.getEventTime()-lastTime);
+    lastX=ev.getRawX();lastTime=ev.getEventTime();
+    float tx=Math.max(0f,dx);
+    page.setTranslationX(tx);
+    int w=Math.max(1,page.getWidth());
+    page.setAlpha(1f-0.12f*Math.min(1f,tx/w));
+    return true;
+   }
+  }else if(edgeDown&&(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)){
+   boolean wasDragging=dragging;
+   dragging=false;edgeDown=false;
+   if(wasDragging){
+    int w=page.getWidth()>0?page.getWidth():u.dp(360);
+    if(page.getTranslationX()>w*0.30f||velX>0.65f){
+     closeAnimated();
+    }else{
+     Motion.txSpring(page).snap(page.getTranslationX());
+     Motion.txSpring(page).to(0f,340f,0.85f);
+     Motion.alphaSpring(page).to(1f,340f,0.95f);
+    }
+    return true;
+   }
+  }
+  return super.dispatchTouchEvent(ev);
  }
 
  void closeAnimated(){
