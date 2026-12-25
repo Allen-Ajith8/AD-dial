@@ -508,14 +508,14 @@ class Ui {
  }
  View contact(String[] f){
   var r=new LinearLayout(p);r.setGravity(Gravity.CENTER_VERTICAL);
-  r.setPadding(0,dp(8),0,dp(8));r.addView(avatar(f[1],40),dp(40),dp(40));
+  r.setPadding(dp(8),dp(8),dp(8),dp(8));r.addView(avatar(f[1],40),dp(40),dp(40));
   var box=new LinearLayout(p);box.setOrientation(1);box.setPadding(dp(12),0,dp(4),0);
   var name=label(f[1],16,f[0].equals("miss")?0xffff453a:white);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
   name.setGravity(Gravity.START);box.addView(name,-1,dp(24));
   var detail=label(f[3],14,grey);detail.setGravity(Gravity.START);box.addView(detail,-1,dp(21));
   r.addView(box,new LinearLayout.LayoutParams(0,-2,1));
   Motion.attachRow(r,highlight,dp(16));
-  r.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.showDetails(f);});
+  r.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);v.postDelayed(()->p.showDetails(f),45);});
   if(!f[2].isEmpty()){
    var call=image("Calls","Call "+f[1],16,white);call.setBackground(glass(surface));
    bind(call,"call:"+f[2]);r.addView(call,dp(40),dp(40));

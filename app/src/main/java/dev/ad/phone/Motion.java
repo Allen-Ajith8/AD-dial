@@ -168,8 +168,10 @@ final class Motion {
  }
 
  static void attachRow(View v, int highlightColor, int radiusPx) {
+  boolean isDark = ((highlightColor >> 16) & 0xff) < 128;
+  float targetAlpha = isDark ? 46f : 28f;
   GradientDrawable fg = new GradientDrawable();
-  fg.setColor(highlightColor & 0x00ffffff | 0xff000000);
+  fg.setColor(isDark ? 0xffffffff : 0xff000000);
   fg.setCornerRadius(radiusPx);
   fg.setAlpha(0);
   v.setForeground(fg);
@@ -177,11 +179,11 @@ final class Motion {
    int action = e.getActionMasked();
    Spring fgSpring = of(a, "fg", fg.getAlpha(), 0.6f, val -> fg.setAlpha(Math.max(0, Math.min(255, Math.round(val)))));
    if (action == MotionEvent.ACTION_DOWN) {
-    fgSpring.to(48f, 900f, 1.0f);
-    scaleSpring(a).to(0.975f, STIFF_ROW, 0.90f);
+    fgSpring.snap(targetAlpha);
+    scaleSpring(a).to(0.965f, 820f, 0.88f);
    } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-    fgSpring.to(0f, 180f, 1.0f);
-    scaleSpring(a).to(1f, STIFF_ROW, DAMP_ROW);
+    fgSpring.to(0f, 160f, 1.0f);
+    scaleSpring(a).to(1f, STIFF_TAP, DAMP_TAP);
    }
    return false;
   });
