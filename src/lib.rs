@@ -247,6 +247,9 @@ impl Model {
                 out.push_str("input\n")
             }
             out.push_str("list\n");
+            let phone_query = if self.query.chars().all(|c| c.is_ascii_digit() || c.is_whitespace() || "+*#,;().-".contains(c)) {
+                number(&self.query)
+            } else { String::new() };
             for (kind, label, perm) in [
                 ("F", "Favorites", 'p'),
                 ("R", "Recents", 'r'),
@@ -315,7 +318,7 @@ impl Model {
                     let text = clean(v[1]);
                     if self.tab == 3
                         && !text.to_lowercase().contains(&self.query)
-                        && !n.contains(&self.query)
+                        && (phone_query.is_empty() || !n.contains(&phone_query))
                     {
                         continue;
                     }
@@ -485,6 +488,17 @@ mod tests {
     #[test]
     fn call_waiting() {
         assert!(priority(2) > priority(4) && priority(4) > priority(3) && priority(3) > priority(7))
+    }
+    #[test]
+    fn formatted_search_matches_contacts_and_recents() {
+        let mut m = Model::default();
+        m.event("tab:3");
+        m.event("search:98765 43210");
+        let data = "idle\t\tdnfrp\nC\tAlex\t+91 9876543210\t0\t\tk\nR\tAlex\t98765-43210\t1\tNow\t1";
+        let screen = m.screen(data);
+        assert!(screen.contains("contact\tAlex") && screen.contains("person\tAlex"));
+        m.event("search:unknown 98765");
+        assert!(!m.screen(data).contains("Alex"));
     }
     #[test]
     fn missed_filter() {
