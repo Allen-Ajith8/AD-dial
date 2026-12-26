@@ -31,6 +31,45 @@ final class SettingsPage extends Dialog {
  final Ui u;
  final FrameLayout page;
  final LinearLayout body;
+ final ScrollView scroll;
+ final TextView heading;
+ String screen="Settings";
+ int rootScroll;
+ android.content.SharedPreferences prefs(){return p.getSharedPreferences("calling",0);}
+ void navigate(String next){
+  if(screen.equals("Settings"))rootScroll=scroll.getScrollY();
+  screen=next;
+  rebuild();
+  scroll.post(()->scroll.scrollTo(0,screen.equals("Settings")?rootScroll:0));
+ }
+ LinearLayout group(String title){
+  body.addView(sectionHeader(title));
+  var c=card();body.addView(c,-1,-2);return c;
+ }
+ void link(LinearLayout c,String label,Runnable run){
+  if(c.getChildCount()>0)c.addView(divider());
+  addRow(c,label,null,true,true,run);
+ }
+ void hint(String message){
+  var v=u.label(message,13,u.grey);v.setSingleLine(false);v.setGravity(Gravity.START);
+  v.setPadding(u.dp(16),u.dp(8),u.dp(14),u.dp(4));body.addView(v,-1,-2);
+ }
+ void system(String... actions){
+  for(String action:actions)try{p.startActivity(new Intent(action));return;}
+   catch(ActivityNotFoundException|SecurityException ignored){}
+  p.message("These settings aren’t available on this phone.");
+ }
+ void toggle(LinearLayout c,String label,String key){
+  if(c.getChildCount()>0)c.addView(divider());
+  var sw=new android.widget.Switch(p);
+  sw.setText(label);sw.setTextSize(16);sw.setTextColor(u.white);
+  sw.setSwitchPadding(u.dp(8));sw.setPadding(u.dp(16),u.dp(10),u.dp(14),u.dp(10));
+  sw.setMinHeight(u.dp(54));sw.setChecked(prefs().getBoolean(key,false));
+  sw.setOnCheckedChangeListener((v,on)->{
+   prefs().edit().putBoolean(key,on).apply();body.post(this::rebuild);
+  });
+  c.addView(sw,-1,-2);
+ }
  final int touchSlop;
  boolean closing, edgeDown, dragging;
  float downX, downY, lastX, velX;
@@ -69,13 +108,13 @@ final class SettingsPage extends Dialog {
    closeAnimated();
   });
   toolbar.addView(back, u.dp(46), u.dp(46));
-  var heading = u.label("Settings", 18, u.white);
+  heading = u.label("Settings", 18, u.white);
   heading.setTypeface(Typeface.DEFAULT_BOLD);
   toolbar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
   toolbar.addView(new Space(p), u.dp(46), u.dp(46));
   foreground.addView(toolbar, -1, u.dp(54));
 
-  var scroll = new ScrollView(p);
+  scroll = new ScrollView(p);
   scroll.setVerticalScrollBarEnabled(false);
   body = column();
   body.setPadding(0, u.dp(6), 0, u.dp(32));
@@ -92,12 +131,26 @@ final class SettingsPage extends Dialog {
  void rebuild() {
   body.removeAllViews();
 
-  var largeTitle = u.label("Settings", 32, u.white);
+  heading.setText(screen);
+  var largeTitle = u.label(screen, 32, u.white);
+  largeTitle.setAutoSizeTextTypeUniformWithConfiguration(19,32,1,android.util.TypedValue.COMPLEX_UNIT_SP);
   largeTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
   largeTitle.setTypeface(Typeface.DEFAULT_BOLD);
   largeTitle.setPadding(u.dp(4), u.dp(2), 0, u.dp(10));
   body.addView(largeTitle, -1, u.dp(52));
 
+  if(screen.equals("Operator Settings")){
+   var sim=group("SIM & NETWORK");
+   link(sim,"Mobile Network",()->system(Settings.ACTION_NETWORK_OPERATOR_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
+   link(sim,"Roaming",()->system(Settings.ACTION_DATA_ROAMING_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
+   var carrier=group("CARRIER SERVICES");
+   link(carrier,"Call Settings",()->system("android.telecom.action.SHOW_CALL_SETTINGS",Settings.ACTION_NETWORK_OPERATOR_SETTINGS));
+   hint("Open Call Settings to manage voicemail, fixed dialing, call forwarding, call barring, call waiting and outgoing caller ID. Available options depend on your SIM and operator.");
+   return;
+  }
+  var calls=group("CALLING");
+  link(calls,"Mobile Network",()->system(Settings.ACTION_NETWORK_OPERATOR_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
+  link(calls,"Operator Settings",()->navigate("Operator Settings"));
   // Sounds & Caller ID
   body.addView(sectionHeader("SOUNDS & CALLER ID"));
   var soundsCard = card();
@@ -531,6 +584,10 @@ final class SettingsPage extends Dialog {
 
  void closeAnimated() {
   if (closing) return;
+  if(!screen.equals("Settings")){
+   Motion.txSpring(page).snap(0);Motion.alphaSpring(page).snap(1);
+   navigate("Settings");return;
+  }
   closing = true;
   Motion.popOutRight(page, page.getWidth() > 0 ? page.getWidth() : u.dp(360), super::dismiss);
  }
