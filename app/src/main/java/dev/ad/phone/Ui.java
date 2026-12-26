@@ -378,6 +378,20 @@ class Ui {
     root.addView(new Space(p),new LinearLayout.LayoutParams(-1,0,1f));
     continue;
    }
+   if(line.equals("record")){
+    boolean running=p.recorder.active();
+    var button=label(running?"■  Stop recording":"●  Record",15,white);
+    button.setBackground(glass(running?0xe6cb252d:0x55303038));
+    if(!running){
+     var text=new android.text.SpannableString(button.getText());
+     text.setSpan(new android.text.style.ForegroundColorSpan(0xffff453a),0,1,0);
+     button.setText(text);
+    }
+    bind(button,"record");
+    var params=new LinearLayout.LayoutParams(dp(running?178:120),dp(46));
+    params.gravity=Gravity.CENTER_HORIZONTAL;params.bottomMargin=dp(6);
+    root.addView(button,params);continue;
+   }
    View v=row(line);
    root.addView(v,-1,-2);
    if(!prevActive){

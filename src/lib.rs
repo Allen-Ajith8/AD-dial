@@ -136,6 +136,9 @@ impl Model {
                 writeln!(out, "caption\tOn hold · {held_name}").unwrap();
             }
             out.push_str("space\n");
+            if mode == "Connected" {
+                out.push_str("record\n");
+            }
             if mode == "Incoming call" {
                 out.push_str("incoming\n");
                 if !flags.is_empty() {
@@ -543,6 +546,16 @@ mod tests {
         let screen=m.screen("idle\t\tdnfrpa\n");
         assert!(screen.starts_with("link\tReturn to call\treturncall\n"));
         assert!(screen.contains("center\t\n") && screen.contains("digit\t1\tkey:1"));
+    }
+    #[test]
+    fn record_only_on_connected_calls() {
+        let mut m = Model::default();
+        for mode in ["Incoming call", "Calling…", "On hold", "Choose SIM"] {
+            assert!(!m.screen(&format!("{mode}\tAlex\t")).contains("record\n"));
+        }
+        assert!(m.screen("Connected\tAlex\t").contains("record\n"));
+        m.tones = true;
+        assert!(m.screen("Connected\tAlex\t").contains("record\n"));
     }
     #[test]
     fn hold_controls_require_a_live_capability() {

@@ -153,6 +153,12 @@ public class DeviceChecks extends Phone {
   Log.i(TAG,"PASS hold and resume capability gates");
  }
  void callWaiting(){
+  ui.show(Core.run(1,"Connected\tAlex\th\t"));
+  var recordButtons=new java.util.ArrayList<android.view.View>();
+  ui.root.findViewsWithText(recordButtons,"Record",android.view.View.FIND_VIEWS_WITH_TEXT);
+  check(recordButtons.size()==1&&recordButtons.get(0).isClickable(),"in-call Record button");
+  check(!recorder.current()&&!recorder.active(),"no capture without call");
+  Log.i(TAG,"PASS Record button on connected screen, microphone inactive");
   ui.show(Core.run(1,"Incoming call\tAlex\t\t"));
   var slider=new ArrayList<android.view.View>();
   ui.root.findViewsWithText(slider,"slide to answer",android.view.View.FIND_VIEWS_WITH_TEXT);
