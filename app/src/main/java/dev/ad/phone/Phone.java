@@ -222,9 +222,19 @@ public class Phone extends Activity {
     deleteCalls(ids);
    }else{
     pendingDeleteIds=null;
-    message("Allow call log editing to delete calls.");
+    deleteFailed("Allow call log editing to delete calls.");
    }
   }else reload();
+ }
+ void deleteFailed(String reason){
+  message(reason);
+  // Swipe animations moved the row away. A reload alone skips identical results.
+  if(ui.list!=null)((BaseAdapter)ui.list.getAdapter()).notifyDataSetChanged();
+  reload();
+ }
+ static String deletionError(int requested,int removed){
+  if(removed<=0)return "Couldn’t delete these calls. Check call log access.";
+  return removed<requested?"Only some calls were deleted. Check Recents.":"";
  }
  void deleteCalls(String idsCsv){
   if(idsCsv==null||idsCsv.isBlank())return;
@@ -241,13 +251,18 @@ public class Phone extends Activity {
     in.append(s);
    }
   }
-  if(in.length()==0)return;
+  if(in.length()==0){deleteFailed("Couldn’t identify these calls.");return;}
+  int requested=in.toString().split(",").length;
   String sel=CallLog.Calls._ID+" IN ("+in+")";
   Posters.worker.execute(()->{
-   try{
-    getContentResolver().delete(CallLog.Calls.CONTENT_URI,sel,null);
-   }catch(RuntimeException ignored){}
-   runOnUiThread(this::reload);
+   int removed=0;
+   try{removed=getContentResolver().delete(CallLog.Calls.CONTENT_URI,sel,null);}
+   catch(RuntimeException ignored){}
+   String failure=deletionError(requested,removed);
+   runOnUiThread(()->{
+    if(isDestroyed())return;
+    if(failure.isEmpty())reload();else deleteFailed(failure);
+   });
   });
  }
  void render(){

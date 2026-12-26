@@ -373,6 +373,7 @@ public class DeviceChecks extends Phone {
     contacts();
     animations();
     recents();
+    check(!deletionError(2,0).isEmpty()&&!deletionError(2,1).isEmpty()&&deletionError(2,2).isEmpty(),"call deletion outcomes");
     incoming();
     audio();
     directory();
