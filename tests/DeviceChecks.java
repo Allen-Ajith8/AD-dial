@@ -212,6 +212,18 @@ public class DeviceChecks extends Phone {
   check(studio.crop().equals(PosterCrop.CENTER),"poster reset");
   Log.i(TAG,"PASS zoom, drag, crop bounds, mask rendering, persisted framing and reset");
  }
+ void providerColumns(){
+  var c=new android.database.MatrixCursor(new String[]{Data._ID,Data.MIMETYPE,Data.DATA1,Data.DATA_VERSION,Data.RAW_CONTACT_ID});
+  c.addRow(new Object[]{1,CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE,"Alex",7,5});
+  for(int id:new int[]{2,3})c.addRow(new Object[]{id,CommonDataKinds.Phone.CONTENT_ITEM_TYPE,"5550100",7,5});
+  var entry=ContactEdit.readRows(c,"555-0100",3);
+  check(entry.phone().id()==3&&entry.name().id()==1,"selected provider phone row");
+  c.moveToPosition(-1);
+  try{ContactEdit.readRows(c,"5550100",4);throw new AssertionError("stale row");}
+  catch(IllegalStateException expected){}
+  c.close();
+  Log.i(TAG,"PASS ColorOS contact projection and explicit row selection");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -235,6 +247,7 @@ public class DeviceChecks extends Phone {
     defaultRing();
     perNumberRing();
     poster();
+    providerColumns();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}

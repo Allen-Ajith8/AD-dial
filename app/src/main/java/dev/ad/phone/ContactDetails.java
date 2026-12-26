@@ -15,7 +15,9 @@ import android.widget.*;
 import java.util.*;
 
 final class ContactDetails extends Dialog {
- record PhoneEntry(String raw,String formatted,String label){}
+ record PhoneEntry(String raw,String formatted,String label,long rowId){
+  PhoneEntry(String raw,String formatted,String label){this(raw,formatted,label,-1);}
+ }
  record CallEntry(int type,long date,long duration){}
 
  final dev.ad.phone.Phone p;
@@ -149,13 +151,13 @@ final class ContactDetails extends Dialog {
     }catch(RuntimeException ignored){}
     try(var c=p.getContentResolver().query(
       CommonDataKinds.Phone.CONTENT_URI,
-      new String[]{CommonDataKinds.Phone.NUMBER,CommonDataKinds.Phone.TYPE,CommonDataKinds.Phone.LABEL},
+      new String[]{CommonDataKinds.Phone.NUMBER,CommonDataKinds.Phone.TYPE,CommonDataKinds.Phone.LABEL,CommonDataKinds.Phone._ID},
       CommonDataKinds.Phone.CONTACT_ID+"=?",new String[]{Long.toString(contactId)},null)){
      while(c!=null&&c.moveToNext()){
       String raw=Core.safe(c.getString(0));
       if(raw.isBlank())continue;
       CharSequence label=CommonDataKinds.Phone.getTypeLabel(p.getResources(),c.getInt(1),c.getString(2));
-      PhoneEntry next=new PhoneEntry(raw,formatPhone(raw),label.toString().toLowerCase(Locale.ROOT));
+      PhoneEntry next=new PhoneEntry(raw,formatPhone(raw),label.toString().toLowerCase(Locale.ROOT),c.getLong(3));
       int dup=-1;
       for(int i=0;i<phones.size();i++){
        if(PhoneNumberUtils.compare(p,phones.get(i).raw(),raw)){dup=i;break;}
@@ -197,7 +199,16 @@ final class ContactDetails extends Dialog {
     if(photo!=null)displayPhoto(photo);
     if(!id.isBlank()){
      editContact.setVisibility(View.VISIBLE);
-     editContact.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.editContact(id,name,number);});
+     editContact.setOnClickListener(v->{
+      v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+      for(var pe:phones)if(PhoneNumberUtils.stripSeparators(pe.raw()).equals(PhoneNumberUtils.stripSeparators(number))){
+       editPhone(pe);return;
+      }
+      if(phones.size()==1){editPhone(phones.get(0));return;}
+      var choices=new ArrayList<ActionSheet.Option>();
+      for(var pe:phones)choices.add(ActionSheet.Option.of(pe.formatted(),()->editPhone(pe)));
+      p.showSheet(new ActionSheet(p,"Edit Phone Number",null,choices));
+     });
     }
     posterSlot.removeAllViews();
     var edit=new LinearLayout(p);edit.setGravity(Gravity.CENTER_VERTICAL);
@@ -240,6 +251,7 @@ final class ContactDetails extends Dialog {
   PosterCrop.show(img,photo);
  }
 
+ void editPhone(PhoneEntry pe){p.editContact(resolvedId,name,pe.raw(),pe.rowId());}
  void renderPhones(List<PhoneEntry> phones){
   phonesSlot.removeAllViews();
   ringtoneLabels.clear();
@@ -265,7 +277,16 @@ final class ContactDetails extends Dialog {
     p.message("Copied number");
     return true;
    });
-   card.addView(row,-1,-2);
+   if(!resolvedId.isEmpty()&&pe.rowId()>=0){
+    var line=new LinearLayout(p);line.setGravity(Gravity.CENTER_VERTICAL);
+    line.addView(row,new LinearLayout.LayoutParams(0,-2,1));
+    var edit=u.label("Edit",16,u.blue);
+    edit.setContentDescription("Edit "+pe.formatted());
+    Motion.attachRow(edit,u.highlight,u.dp(14));
+    edit.setOnClickListener(v->editPhone(pe));
+    line.addView(edit,u.dp(70),u.dp(50));
+    card.addView(line,-1,-2);
+   }else card.addView(row,-1,-2);
    String ringKey=RingSettings.numberKey(p,pe.raw());
    if(!ringKey.equals(RingSettings.DEFAULT)){
     card.addView(divider());

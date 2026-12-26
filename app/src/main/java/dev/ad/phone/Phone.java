@@ -80,8 +80,11 @@ public class Phone extends Activity {
   sheet.show();
  }
  void editContact(String id,String name,String number){
+  editContact(id,name,number,-1);
+ }
+ void editContact(String id,String name,String number,long phoneRow){
   if(ui.active||editing!=null)return;
-  editing=new ContactEdit(this,id,name,number);
+  editing=new ContactEdit(this,id,name,number,phoneRow);
   editing.setOnDismissListener(d->{if(editing==d)editing=null;});
   editing.show();
  }

@@ -27,7 +27,7 @@ final class ContactEdit extends Dialog {
  final String lookup;
  Entry entry;
  boolean saving,closing;
- ContactEdit(dev.ad.phone.Phone phone,String key,String title,String digits){
+ ContactEdit(dev.ad.phone.Phone phone,String key,String title,String digits,long phoneRow){
   super(phone,phone.ui.dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
   p=phone;u=p.ui;lookup=key;
   if(getWindow()!=null){
@@ -64,7 +64,7 @@ final class ContactEdit extends Dialog {
    enabled(false);
    Posters.worker.execute(()->{
     try{
-     Entry found=load(p,key,digits);
+     Entry found=load(p,key,digits,phoneRow);
      p.runOnUiThread(()->{
       if(!isShowing())return;
       entry=found;
@@ -110,7 +110,7 @@ final class ContactEdit extends Dialog {
   }catch(RuntimeException ignored){}
   return -1;
  }
- static Entry load(Context ctx,String key,String digits){
+ static Entry load(Context ctx,String key,String digits,long phoneRow){
   long contactId=resolveContactId(ctx,key);
   String selection=contactId>=0
     ? Data.CONTACT_ID+"=? AND "+Data.MIMETYPE+" IN (?,?)"
@@ -118,17 +118,25 @@ final class ContactEdit extends Dialog {
   String[] args=contactId>=0
     ? new String[]{Long.toString(contactId),StructuredName.CONTENT_ITEM_TYPE,CONTENT_ITEM_TYPE}
     : new String[]{key,StructuredName.CONTENT_ITEM_TYPE,CONTENT_ITEM_TYPE};
-  List<Field> names=new ArrayList<>();
-  List<Field> phones=new ArrayList<>();
-  try(var c=ctx.getContentResolver().query(Data.CONTENT_URI,
-    new String[]{Data._ID,Data.RAW_CONTACT_ID,Data.DATA1,Data.DATA_VERSION,Data.IS_READ_ONLY,Data.MIMETYPE},
-    selection,args,null)){
-   while(c!=null&&c.moveToNext()){
-    String mime=c.getString(5);
-    Field f=new Field(c.getLong(0),c.getLong(1),Objects.toString(c.getString(2),""),c.getLong(3),c.getInt(4)!=0,mime);
-    if(StructuredName.CONTENT_ITEM_TYPE.equals(mime))names.add(f);
-    else phones.add(f);
-   }
+  // ColorOS rejects an explicit is_read_only projection. Read the published columns
+  // of only this contact's name and phone rows and retain the provider's write checks.
+  try(var c=ctx.getContentResolver().query(Data.CONTENT_URI,null,selection,args,null)){
+   return readRows(c,digits,phoneRow);
+  }
+ }
+ static Entry readRows(android.database.Cursor c,String digits,long phoneRow){
+  if(c==null)throw new IllegalStateException();
+  int id=c.getColumnIndexOrThrow(Data._ID),raw=c.getColumnIndexOrThrow(Data.RAW_CONTACT_ID);
+  int version=c.getColumnIndexOrThrow(Data.DATA_VERSION),value=c.getColumnIndexOrThrow(Data.DATA1);
+  int type=c.getColumnIndexOrThrow(Data.MIMETYPE),locked=c.getColumnIndex(Data.IS_READ_ONLY);
+  int rawLocked=c.getColumnIndex(RawContacts.RAW_CONTACT_IS_READ_ONLY);
+  List<Field> names=new ArrayList<>(),phones=new ArrayList<>();
+  while(c.moveToNext()){
+   String mime=c.getString(type);
+   boolean readOnly=(locked>=0&&c.getInt(locked)!=0)||(rawLocked>=0&&c.getInt(rawLocked)!=0);
+   Field f=new Field(c.getLong(id),c.getLong(raw),Objects.toString(c.getString(value),""),c.getLong(version),readOnly,mime);
+   if(StructuredName.CONTENT_ITEM_TYPE.equals(mime))names.add(f);
+   else if(CONTENT_ITEM_TYPE.equals(mime)&&(phoneRow<0||phoneRow==f.id()))phones.add(f);
   }
   return select(names,phones,digits);
  }
@@ -156,10 +164,6 @@ final class ContactEdit extends Dialog {
     .withValue(Data.DATA1,value);
   if(CONTENT_ITEM_TYPE.equals(field.mime())){
    op.withValue(Phone.NORMALIZED_NUMBER,null);
-  }else if(StructuredName.CONTENT_ITEM_TYPE.equals(field.mime())){
-   op.withValue(StructuredName.GIVEN_NAME,null)
-     .withValue(StructuredName.FAMILY_NAME,null)
-     .withValue(StructuredName.MIDDLE_NAME,null);
   }
   return op.build();
  }
