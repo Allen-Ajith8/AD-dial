@@ -160,6 +160,7 @@ final class SettingsPage extends Dialog {
    link(sim,"Mobile Network",()->system(Settings.ACTION_NETWORK_OPERATOR_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
    link(sim,"Roaming",()->system(Settings.ACTION_DATA_ROAMING_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
    var carrier=group("CARRIER SERVICES");
+   link(carrier,"Voicemail",()->system("com.android.phone.CallFeaturesSetting.ADD_VOICEMAIL","android.telecom.action.SHOW_CALL_SETTINGS"));
    link(carrier,"Call Settings",()->system("android.telecom.action.SHOW_CALL_SETTINGS",Settings.ACTION_NETWORK_OPERATOR_SETTINGS));
    hint("Open Call Settings to manage voicemail, fixed dialing, call forwarding, call barring, call waiting and outgoing caller ID. Available options depend on your SIM and operator.");
    return;
@@ -247,11 +248,11 @@ final class SettingsPage extends Dialog {
    return;
   }
   var calls=group("CALLING");
+  link(calls,"Mobile Network",()->system(Settings.ACTION_NETWORK_OPERATOR_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
+  link(calls,"Speed Dial",()->navigate("Speed Dial"));
+  link(calls,"Answer & End Calls",()->navigate("Answer & End Calls"));
   link(calls,"Call Recording",()->navigate("Call Recording"));
   link(calls,"Block & Filter",()->navigate("Block & Filter"));
-  link(calls,"Answer & End Calls",()->navigate("Answer & End Calls"));
-  link(calls,"Speed Dial",()->navigate("Speed Dial"));
-  link(calls,"Mobile Network",()->system(Settings.ACTION_NETWORK_OPERATOR_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
   link(calls,"Operator Settings",()->navigate("Operator Settings"));
   var light=group("INCOMING CALLS");
   toggle(light,"Edge lighting","edge");
