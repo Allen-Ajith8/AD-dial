@@ -380,6 +380,7 @@ public class Telecom extends InCallService {
    id=System.nanoTime();Core.event("idle");
   }
   primary=next;
+  if(CallRecorder.active()&&!CallRecorder.current())CallRecorder.stopCurrent();
   checkWaiting();
   updateProximity();
   if(primary==null){

@@ -193,7 +193,10 @@ public class DeviceChecks extends Phone {
   var recordButtons=new java.util.ArrayList<android.view.View>();
   ui.root.findViewsWithText(recordButtons,"Record",android.view.View.FIND_VIEWS_WITH_TEXT);
   check(recordButtons.size()==1&&recordButtons.get(0).isClickable(),"in-call Record button");
-  check(!recorder.current()&&!recorder.active(),"no capture without call");
+  check(!CallRecorder.current()&&!CallRecorder.active(),"no capture without call");
+  var notice=CallRecorder.notice(this,42);
+  check(notice.actions.length==1&&notice.actions[0].title.toString().equals("Stop recording")
+   &&notice.contentIntent!=null&&notice.getChannelId().equals("recording"),"background recording stop action");
   Log.i(TAG,"PASS Record button on connected screen, microphone inactive");
   ui.show(Core.run(1,"Incoming call\tAlex\t\t"));
   var slider=new ArrayList<android.view.View>();

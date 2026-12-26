@@ -392,7 +392,7 @@ class Ui {
     continue;
    }
    if(line.equals("record")){
-    boolean running=p.recorder.active();
+    boolean running=CallRecorder.active();
     var button=label(running?"■  Stop recording":"●  Record",15,white);
     button.setBackground(glass(running?0xe6cb252d:0x55303038));
     if(!running){

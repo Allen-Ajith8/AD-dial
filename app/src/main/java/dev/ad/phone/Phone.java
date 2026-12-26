@@ -13,7 +13,6 @@ import static android.Manifest.permission.*;
 
 public class Phone extends Activity {
  static Phone visible;
- final CallRecorder recorder=new CallRecorder(this);
  String data="",query="";
  String dataKey="";
  Ui ui;
@@ -29,7 +28,7 @@ public class Phone extends Activity {
  boolean showingEnd;
  final Runnable endTimeout=()->{showingEnd=false;if(!isFinishing()&&!isDestroyed())render();};
  void callEnded(String duration){
-  recorder.stop();
+  CallRecorder.stopCurrent();
   finishAdd(false);
   syncSheet(0,false);
   showingEnd=true;
@@ -171,7 +170,7 @@ public class Phone extends Activity {
   }
  }
  public void onResume(){super.onResume();visible=this;reload();}
- public void onPause(){visible=null;recorder.stop();super.onPause();}
+ public void onPause(){if(visible==this)visible=null;super.onPause();}
  void reload(){
   long token=Directory.generation.incrementAndGet();
   boolean p=granted(READ_CONTACTS),r=granted(READ_CALL_LOG);
@@ -268,7 +267,7 @@ public class Phone extends Activity {
  void render(){
   Telecom t=Telecom.instance;
   boolean active=t!=null&&t.primary!=null;
-  if(recorder.active()&&(!recorder.current()||addingTo!=null))recorder.stop();
+  if(CallRecorder.active()&&(!CallRecorder.current()||addingTo!=null))CallRecorder.stopCurrent();
   if(showingEnd){
    if(!active)return;
    ui.root.removeCallbacks(endTimeout);showingEnd=false;
@@ -350,7 +349,7 @@ public class Phone extends Activity {
    Telecom t=Telecom.instance;
    if(cmd.isEmpty()){render();return;}
    switch(cmd){
-    case "record":recorder.tap();return;
+    case "record":CallRecorder.tap(this);return;
     case "showincoming":if(t!=null){openedCallId=t.id;render();}return;
     case "returncall":finishAdd(true);return;
     case "remind":case "message":{
