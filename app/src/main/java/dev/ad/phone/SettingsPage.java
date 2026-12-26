@@ -154,10 +154,118 @@ final class SettingsPage extends Dialog {
    body.addView(devCard, new LinearLayout.LayoutParams(-1, -2));
   }
 
+  // About
+  body.addView(sectionHeader("ABOUT"));
+  var aboutCard = card();
+  addRow(aboutCard, "License", "MIT", true, false, () -> showInfoDialog(
+    "License",
+    "MIT License\n\nCopyright (c) 2026 Allen Ajith\n\n"
+      + "Permission is hereby granted, free of charge, to any person obtaining a copy "
+      + "of this software and associated documentation files (the \"Software\"), to deal "
+      + "in the Software without restriction, including without limitation the rights "
+      + "to use, copy, modify, merge, publish, distribute, sublicense, and/or sell "
+      + "copies of the Software, and to permit persons to whom the Software is "
+      + "furnished to do so, subject to the following conditions:\n\n"
+      + "The above copyright notice and this permission notice shall be included in all "
+      + "copies or substantial portions of the Software.\n\n"
+      + "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR "
+      + "IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, "
+      + "FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE "
+      + "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER "
+      + "LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, "
+      + "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE "
+      + "SOFTWARE.",
+    null));
+  aboutCard.addView(divider());
+  addRow(aboutCard, "Dev’s Note", null, true, true, () -> showInfoDialog(
+    "Dev’s Note",
+    "Thank you for using AD Phone and trusting it as your everyday dialer. "
+      + "Every detail—from smooth spring motion to private, on-device Contact Posters—"
+      + "was crafted to feel fast, calm, and personal on your phone. "
+      + "I truly appreciate your time, feedback, and support.",
+    "Allen Ajith"));
+  body.addView(aboutCard, new LinearLayout.LayoutParams(-1, -2));
+
   var footer = u.label("All processing stays on your phone.", 13, u.grey);
   footer.setGravity(Gravity.CENTER);
   footer.setPadding(u.dp(12), u.dp(18), u.dp(12), u.dp(4));
   body.addView(footer, -1, -2);
+ }
+
+ private void showInfoDialog(String titleText, String message, String signature) {
+  var d = new Dialog(p, u.dark
+    ? android.R.style.Theme_Material_NoActionBar
+    : android.R.style.Theme_Material_Light_NoActionBar);
+  if (d.getWindow() != null) {
+   d.getWindow().setWindowAnimations(0);
+   d.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+  }
+  var root = new FrameLayout(p);
+  root.setBackgroundColor(u.dark ? Color.BLACK : 0xfff2f2f7);
+  root.setForceDarkAllowed(false);
+
+  var col = column();
+  col.setOnApplyWindowInsetsListener((v, w) -> {
+   var in = w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+   v.setPadding(in.left + u.dp(16), in.top + u.dp(6), in.right + u.dp(16), in.bottom + u.dp(16));
+   return w;
+  });
+
+  var bar = new LinearLayout(p);
+  bar.setGravity(Gravity.CENTER_VERTICAL);
+  var back = u.image("back", "Back", 21, u.white);
+  back.setBackground(u.glass(tint()));
+  Motion.attachPress(back, 0.88f, 0.78f);
+  Runnable close = () -> Motion.popOutRight(root, root.getWidth() > 0 ? root.getWidth() : u.dp(360), d::dismiss);
+  back.setOnClickListener(v -> {
+   v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+   close.run();
+  });
+  bar.addView(back, u.dp(46), u.dp(46));
+  var heading = u.label(titleText, 18, u.white);
+  heading.setTypeface(Typeface.DEFAULT_BOLD);
+  bar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+  bar.addView(new Space(p), u.dp(46), u.dp(46));
+  col.addView(bar, -1, u.dp(54));
+
+  var scroll = new ScrollView(p);
+  scroll.setVerticalScrollBarEnabled(false);
+  var content = card();
+  content.setPadding(u.dp(18), u.dp(18), u.dp(18), u.dp(20));
+
+  var bodyTv = u.label(message, 15, u.white);
+  bodyTv.setGravity(Gravity.START | Gravity.TOP);
+  bodyTv.setLineSpacing(u.dp(4), 1.0f);
+  bodyTv.setTextIsSelectable(true);
+  content.addView(bodyTv, -1, -2);
+
+  if (signature != null && !signature.isBlank()) {
+   var sig = u.label(signature, 16, u.white);
+   sig.setTypeface(Typeface.DEFAULT_BOLD);
+   sig.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+   var slp = new LinearLayout.LayoutParams(-1, -2);
+   slp.topMargin = u.dp(20);
+   content.addView(sig, slp);
+  }
+
+  var wrap = column();
+  wrap.setPadding(0, u.dp(10), 0, u.dp(16));
+  wrap.addView(content, new LinearLayout.LayoutParams(-1, -2));
+  scroll.addView(wrap);
+  col.addView(scroll, -1, -1);
+
+  root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+  root.setAlpha(0f);
+  d.setContentView(root);
+  d.setOnKeyListener((dlg, keyCode, ev) -> {
+   if (keyCode == android.view.KeyEvent.KEYCODE_BACK && ev.getAction() == android.view.KeyEvent.ACTION_UP) {
+    close.run();
+    return true;
+   }
+   return false;
+  });
+  d.show();
+  root.post(() -> Motion.pushInRight(root, root.getWidth() > 0 ? root.getWidth() : u.dp(360)));
  }
 
  private void addRow(LinearLayout card, String label, String value, boolean chevron, boolean last, Runnable onClick) {
