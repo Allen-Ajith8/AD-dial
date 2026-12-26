@@ -132,6 +132,8 @@ impl Model {
             writeln!(out, "caller\t{name}\ncaption\t{mode}").unwrap();
             if mode != "Incoming call" && flags.contains('w') && !held_name.is_empty() {
                 writeln!(out, "held\t{held_name}\tswap").unwrap();
+            } else if mode != "Incoming call" && flags.contains('b') && !held_name.is_empty() {
+                writeln!(out, "caption\tOn hold · {held_name}").unwrap();
             }
             out.push_str("space\n");
             if mode == "Incoming call" {
@@ -529,6 +531,8 @@ mod tests {
         let m = Model::default();
         let with_held = m.screen("Connected\tMom\thw\tAlex");
         assert!(with_held.contains("held\tAlex\tswap"));
+        let busy = m.screen("Connected\tMom\tb\tAlex");
+        assert!(busy.contains("On hold · Alex") && !busy.contains("swap"));
         let without_held = m.screen("Connected\tMom\th\t");
         assert!(!without_held.contains("held\t"));
     }

@@ -142,13 +142,24 @@ public class Telecom extends InCallService {
   };
  }
  Call held(){for(Call c:live)if(c!=primary&&c.getParent()==null&&state(c)==Call.STATE_HOLDING)return c;return null;}
+ boolean conferenceSwap(){
+  return primary!=null&&state(primary)==Call.STATE_ACTIVE&&primary.getDetails().can(Call.Details.CAPABILITY_SWAP_CONFERENCE);
+ }
+ boolean canSwap(){
+  return changing==null&&primary!=null&&state(primary)==Call.STATE_ACTIVE&&(canToggle(held())||conferenceSwap());
+ }
+ void swap(){
+  if(!canSwap()){unavailable("Switching is unavailable on these calls.");return;}
+  // Telecom holds the foreground line when the other line is resumed.
+  if(canToggle(held()))toggle(held());else primary.swapConference();
+ }
  String snapshot(){
   var a=getCallAudioState();
   Call h=held();
   String heldName=h==null?"":Core.safe(nameOf(h));
   return label()+"\t"+Core.safe(name())+"\t"+(a!=null&&a.isMuted()?"m":"")+
     (isSpeaker()?"s":"")+(canToggle(primary)?"h":"")+
-    (h!=null?"w":"")+(!primary.getConferenceableCalls().isEmpty()||primary.getDetails().can(Call.Details.CAPABILITY_MERGE_CONFERENCE)?"c":"")+"\t"+heldName;
+    (h!=null?(canSwap()?"w":"b"):"")+(!primary.getConferenceableCalls().isEmpty()||primary.getDetails().can(Call.Details.CAPABILITY_MERGE_CONFERENCE)?"c":"")+"\t"+heldName;
  }
  PendingIntent button(String action){
   return PendingIntent.getBroadcast(this,action.hashCode(),new Intent(this,Actions.class).setAction(action).setIdentifier(""+id).putExtra("id",id),PendingIntent.FLAG_IMMUTABLE);
@@ -194,7 +205,7 @@ public class Telecom extends InCallService {
    case "end": if(state(c)!=2)c.disconnect();break;
    case "mute": if(getCallAudioState()!=null)setMuted(!getCallAudioState().isMuted());break;
    case "hold": toggle(c);break;
-   case "swap": if(held()!=null)held().unhold();break;
+   case "swap": swap();break;
    case "merge": if(!c.getConferenceableCalls().isEmpty())c.conference(c.getConferenceableCalls().get(0));else c.mergeConference();break;
    default: if(action.startsWith("tone:")){
     c.playDtmfTone(action.charAt(5));

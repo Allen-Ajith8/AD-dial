@@ -245,7 +245,8 @@ public class Phone extends Activity {
      if(t==null||t.primary==null)return;
      Call selected=t.primary;
      List<ActionSheet.Option> options=new ArrayList<>();
-     if(t.held()!=null)options.add(ActionSheet.Option.of("Swap",()->{if(t.primary==selected)t.act("swap");}));
+     Call other=t.held();
+     if(t.canSwap())options.add(ActionSheet.Option.of("Swap",()->{if(t.primary==selected&&t.held()==other)t.act("swap");}));
      if(!selected.getConferenceableCalls().isEmpty()||selected.getDetails().can(Call.Details.CAPABILITY_MERGE_CONFERENCE))
       options.add(ActionSheet.Option.of("Merge",()->{if(t.primary==selected)t.act("merge");}));
      options.add(ActionSheet.Option.of("Minimize call",()->{if(t.primary==selected)moveTaskToBack(true);}));
