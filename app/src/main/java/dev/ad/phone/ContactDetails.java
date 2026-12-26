@@ -419,22 +419,34 @@ final class ContactDetails extends Dialog {
   card.addView(tv,-1,u.dp(50));
  }
 
+ boolean favoriteBusy;
  void toggleFavorite(){
+  if(favoriteBusy||resolvedId.isBlank()||!isShowing())return;
   if(!p.granted(android.Manifest.permission.WRITE_CONTACTS)){
+   p.pendingFavorite=this;
    p.requestPermissions(new String[]{android.Manifest.permission.WRITE_CONTACTS},72);
    return;
   }
   boolean next=!starred;
+  favoriteBusy=true;
   String key=resolvedId;
   Posters.worker.execute(()->{
-   long cid=ContactEdit.resolveContactId(p,key);
-   if(cid<0)return;
-   var values=new ContentValues();
-   values.put(Contacts.STARRED,next?1:0);
-   p.getContentResolver().update(ContentUris.withAppendedId(Contacts.CONTENT_URI,cid),values,null,null);
+   boolean saved=false;
+   try{
+    long cid=ContactEdit.resolveContactId(p,key);
+    if(cid>=0){
+     var values=new ContentValues();
+     values.put(Contacts.STARRED,next?1:0);
+     saved=p.getContentResolver().update(ContentUris.withAppendedId(Contacts.CONTENT_URI,cid),values,null,null)>0;
+    }
+   }catch(RuntimeException ignored){}
+   boolean success=saved;
    p.runOnUiThread(()->{
+    favoriteBusy=false;
+    if(p.isDestroyed())return;
+    if(!success){p.message("Couldn’t update Favorites. Reopen the contact and try again.");return;}
     starred=next;
-    renderBottomActions();
+    if(isShowing())renderBottomActions();
     p.reload();
     p.message(next?"Added to Favorites":"Removed from Favorites");
    });

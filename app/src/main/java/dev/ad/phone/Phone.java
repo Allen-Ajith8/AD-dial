@@ -21,6 +21,7 @@ public class Phone extends Activity {
  PosterEditor editor;
  RingSettings rings;
  ContactDetails details;
+ ContactDetails pendingFavorite;
  ContactEdit editing;
  ActionSheet sheet;
  Call addingTo;
@@ -109,7 +110,7 @@ public class Phone extends Activity {
  void showDetails(String[] row){
   if(ui.active||details!=null)return;
   details=new ContactDetails(this,row);
-  details.setOnDismissListener(d->{if(details==d)details=null;});
+  details.setOnDismissListener(d->{if(details==d)details=null;if(pendingFavorite==d)pendingFavorite=null;});
   details.show();
  }
  protected void onDestroy(){
@@ -208,6 +209,13 @@ public class Phone extends Activity {
   }else if(request==71){
    if(editing!=null&&granted(WRITE_CONTACTS))editing.save();
    else message("Allow contact editing to save changes.");
+  }else if(request==72){
+   var target=pendingFavorite;
+   pendingFavorite=null;
+   if(target!=null&&details==target&&target.isShowing()){
+    if(granted(WRITE_CONTACTS))target.toggleFavorite();
+    else message("Allow contact editing to update Favorites.");
+   }
   }else if(request==73){
    if(granted(WRITE_CALL_LOG)&&pendingDeleteIds!=null){
     String ids=pendingDeleteIds;pendingDeleteIds=null;
