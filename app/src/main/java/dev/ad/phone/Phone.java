@@ -280,6 +280,11 @@ public class Phone extends Activity {
  void settings(){
   var options=new ArrayList<ActionSheet.Option>();
   options.add(ActionSheet.Option.of("Default Ringtone",()->rings.choose(RingSettings.DEFAULT)));
+  options.add(ActionSheet.Option.of("Caller ID",()->showSheet(new ActionSheet(this,
+   "AD Phone remembers carrier names for Indian numbers for 30 days on this phone. Names can be inaccurate. Online searches are manual.",
+   null,List.of(ActionSheet.Option.destructive("Clear remembered names",()->{
+    CallerNames.prefs(this).edit().clear().apply();reload();message("Remembered caller names cleared.");
+   }))))));
   if(!granted(BLUETOOTH_CONNECT))options.add(ActionSheet.Option.of("Identify Bluetooth Devices",()->
     requestPermissions(new String[]{BLUETOOTH_CONNECT},83)));
   var nm=getSystemService(NotificationManager.class);

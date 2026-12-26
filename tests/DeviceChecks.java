@@ -152,6 +152,27 @@ public class DeviceChecks extends Phone {
   check(!Telecom.canToggle(2,cap)&&!Telecom.canToggle(4,0),"unsupported hold");
   Log.i(TAG,"PASS hold and resume capability gates");
  }
+ void callerId(){
+  String number="+91 98765-43210",key=CallerNames.key(number,false);
+  check(key.equals("+919876543210")&&key.equals(CallerNames.key("09876543210",true))
+    &&key.equals(CallerNames.key("00919876543210",false)),"Indian number variants");
+  for(String n:List.of("","112","*123#","+19876543210","9876543210;22","9876543210,5","Private number"))
+   check(CallerNames.key(n,true).isEmpty(),"reject private, short or foreign number");
+  check(CallerNames.key("9876543210",false).isEmpty(),"foreign local number");
+  check(CallerNames.clean("Unknown caller").isEmpty()&&CallerNames.clean("9876543210").isEmpty(),"empty identity");
+  String name=CallerNames.clean("  रीना|Smith\n  ");
+  check(name.equals("रीना Smith"),"safe network display");
+  var prefs=CallerNames.prefs(this);
+  prefs.edit().clear().apply();
+  long now=System.currentTimeMillis();
+  CallerNames.remember(prefs,key,name,now);
+  String found=CallerNames.cached(prefs,CallerNames.key("9876543210",true),now+1);
+  check(found.equals(name)&&CallerNames.cached(prefs,key,now+CallerNames.TTL).isEmpty(),"name expiration");
+  check(CallerNames.recent("Saved","",number,found).equals("Saved")&&
+   CallerNames.recent(null,"",number,found).equals(name),"contact precedence and Recents");
+  prefs.edit().clear().apply();
+  Log.i(TAG,"PASS Indian caller names, saved contact priority, privacy and expiry");
+ }
  void callWaiting(){
   ui.show(Core.run(1,"Connected\tAlex\th\t"));
   var recordButtons=new java.util.ArrayList<android.view.View>();
@@ -330,6 +351,7 @@ public class DeviceChecks extends Phone {
     alphabet();
     notifications();
     hold();
+    callerId();
     callWaiting();
     emergencyCheck();
     perNumberRing();

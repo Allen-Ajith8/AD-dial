@@ -38,6 +38,19 @@ public class Telecom extends InCallService {
  boolean alertAvailable;
  boolean muted;
  final Map<Call,String> lookupNumbers=new IdentityHashMap<>(),contactNames=new IdentityHashMap<>();
+ final Map<Call,String> networkKeys=new IdentityHashMap<>(),networkNames=new IdentityHashMap<>();
+ void updateCallerId(Call call){
+  var d=call.getDetails();
+  if(d.getCallDirection()!=Call.Details.DIRECTION_INCOMING||d.hasProperty(Call.Details.PROPERTY_CONFERENCE))return;
+  String key=CallerNames.key(number(call),CallerNames.india(this));
+  if(key.isEmpty())return;
+  String name=d.getCallerDisplayNamePresentation()==TelecomManager.PRESENTATION_ALLOWED
+    ?CallerNames.clean(d.getCallerDisplayName()):"";
+  if(!name.isEmpty()&&(!key.equals(networkKeys.get(call))||!name.equals(networkNames.get(call)))){
+   networkKeys.put(call,key);networkNames.put(call,name);
+   CallerNames.remember(CallerNames.prefs(this),key,name,System.currentTimeMillis());
+  }
+ }
  void lookupCaller(Call call){
   String n=number(call);
   if(n.equals(lookupNumbers.get(call)))return;
@@ -153,7 +166,7 @@ public class Telecom extends InCallService {
  final List<Call> live=new ArrayList<>();
  final Call.Callback cb=new Call.Callback(){
   public void onStateChanged(Call c,int s){refresh();}
-  public void onDetailsChanged(Call c,Call.Details d){refresh();}
+  public void onDetailsChanged(Call c,Call.Details d){if(live.contains(c))updateCallerId(c);refresh();}
   public void onConferenceableCallsChanged(Call c,List<Call> l){refresh();}
   public void onChildrenChanged(Call c,List<Call> l){refresh();}
  };
@@ -164,6 +177,7 @@ public class Telecom extends InCallService {
   instance=this;
   if(live.isEmpty()&&getCallAudioState()!=null)muted=getCallAudioState().isMuted();
   live.add(c);
+  updateCallerId(c);
   c.registerCallback(cb);
   refresh();
   if(primary==c && c.getDetails().getCallDirection()!=Call.Details.DIRECTION_INCOMING
@@ -174,6 +188,7 @@ public class Telecom extends InCallService {
  public void onCallRemoved(Call c){
   live.remove(c);
   lookupNumbers.remove(c);contactNames.remove(c);
+  networkKeys.remove(c);networkNames.remove(c);
   c.unregisterCallback(cb);
   refresh();
   connected.remove(c);
@@ -279,8 +294,15 @@ public class Telecom extends InCallService {
   if(d.getHandlePresentation()!=TelecomManager.PRESENTATION_ALLOWED)return "Private number";
   if(d.getContactDisplayName()!=null&&!d.getContactDisplayName().isBlank())return d.getContactDisplayName();
   if(contactNames.containsKey(c))return contactNames.get(c);
-  if(d.getCallerDisplayNamePresentation()==TelecomManager.PRESENTATION_ALLOWED&&d.getCallerDisplayName()!=null
-    &&!d.getCallerDisplayName().isBlank())return d.getCallerDisplayName();
+  int presentation=d.getCallerDisplayNamePresentation();
+  if(presentation==TelecomManager.PRESENTATION_ALLOWED){
+   String display=CallerNames.clean(d.getCallerDisplayName());
+   if(!display.isBlank())return display;
+  }
+  if(presentation!=TelecomManager.PRESENTATION_RESTRICTED){
+   String cached=CallerNames.cached(CallerNames.prefs(this),CallerNames.key(number(c),CallerNames.india(this)),System.currentTimeMillis());
+   if(!cached.isBlank())return cached;
+  }
   return d.getHandle()==null?"Unknown caller":d.getHandle().getSchemeSpecificPart();
  }
  String label(){
