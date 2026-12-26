@@ -60,10 +60,10 @@ final class PosterArt extends Drawable {
      int hits=0;
      for(int i=0;i<mw;i++){
       float px=x+i*dw/mw;
-      if(px>w*.12f&&px<w*.88f&&Color.alpha(pixels[j*mw+i])>160)hits++;
+      if(px>w*.14f&&px<w*.86f&&Color.alpha(pixels[j*mw+i])>175)hits++;
      }
-     rows=hits>Math.max(1,mw*.04f*w/dw)?rows+1:0;
-     if(rows==3){crown=(float)(j-2)/mh;break;}
+     rows=hits>Math.max(2,mw*.07f*w/dw)?rows+1:0;
+     if(rows==4){crown=(float)(j-3)/mh;break;}
     }
    }
    if(photo.crop()==null&&mask!=null){
@@ -106,12 +106,12 @@ final class PosterArt extends Drawable {
   title.setTextSize(size);title.setLetterSpacing(-.035f);
   String label=TextUtils.ellipsize(name,title,w*.92f,TextUtils.TruncateAt.END).toString();
   float baseline=.22f*h;
-  if(crown<1)baseline=Math.max(.19f*h,Math.min(.36f*h,dst.top+crown*dst.height()+size*.32f));
+  if(crown<1)baseline=Math.max(.19f*h,Math.min(.36f*h,dst.top+crown*dst.height()+size*.22f));
   title.setShadowLayer(w*.022f,0,w*.004f,photo==null?0x22000000:0x65000000);
   int layer=c.saveLayer(0,0,w,h,null);
   c.drawText(label,w*.5f,baseline,title);
   if(mask!=null){
-   c.save();c.clipRect(0,baseline-size*.35f,w,h);
+   c.save();c.clipRect(0,baseline-size*.26f,w,h);
    paint.setBlendMode(BlendMode.DST_OUT);c.drawBitmap(mask,null,dst,paint);paint.setBlendMode(null);c.restore();
   }
   c.restoreToCount(layer);

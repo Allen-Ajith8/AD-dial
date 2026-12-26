@@ -115,6 +115,24 @@ final class Posters {
    }
   }
   if(foreground<pixels/100||foreground>pixels*.98f)return null;
+  // Smooth the 2x2 non-overlapping transpose-conv tiles with a separable [1, 2, 1] pass.
+  int[] temp=new int[pixels];
+  for(int y=0;y<n;y++){
+   int row=y*n;
+   for(int x=0;x<n;x++){
+    int a0=Color.alpha(rgb[row+Math.max(0,x-1)]);
+    int a1=Color.alpha(rgb[row+x]);
+    int a2=Color.alpha(rgb[row+Math.min(n-1,x+1)]);
+    temp[row+x]=(a0+a1*2+a2+2)>>2;
+   }
+  }
+  for(int y=0;y<n;y++){
+   int r0=Math.max(0,y-1)*n,r1=y*n,r2=Math.min(n-1,y+1)*n;
+   for(int x=0;x<n;x++){
+    int a=(temp[r0+x]+temp[r1+x]*2+temp[r2+x]+2)>>2;
+    rgb[r1+x]=Color.argb(a,255,255,255);
+   }
+  }
   return Bitmap.createBitmap(rgb,n,n,Bitmap.Config.ARGB_8888);
  }
 }
