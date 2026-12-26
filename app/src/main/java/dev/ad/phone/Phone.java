@@ -22,6 +22,7 @@ public class Phone extends Activity {
  ContactDetails details;
  ContactDetails pendingFavorite;
  ContactEdit editing;
+ SettingsPage settingsPage;
  ActionSheet sheet;
  Call addingTo;
  long openedCallId;
@@ -130,6 +131,7 @@ public class Phone extends Activity {
   if(ui!=null)ui.root.removeCallbacks(endTimeout);
   if(tones!=null)tones.release();
   if(sheet!=null)sheet.dismiss();
+  if(settingsPage!=null)settingsPage.dismiss();
   if(editing!=null)editing.dismiss();
   if(details!=null)details.dismiss();
   editor.close();
@@ -183,7 +185,7 @@ public class Phone extends Activity {
    Core.event("prefill:"+(i.getData()==null?"":i.getData().getSchemeSpecificPart()));
   }
  }
- public void onResume(){super.onResume();visible=this;reload();}
+ public void onResume(){super.onResume();visible=this;reload();if(settingsPage!=null&&settingsPage.isShowing())settingsPage.rebuild();}
  public void onPause(){if(visible==this)visible=null;super.onPause();}
  void reload(){
   long token=Directory.generation.incrementAndGet();
@@ -294,6 +296,7 @@ public class Phone extends Activity {
   boolean inCall=active&&addingTo==null;
   syncSheet(active?t.id:0,ringing);
   if(inCall){
+   if(settingsPage!=null)settingsPage.dismiss();
    if(editing!=null)editing.dismiss();
    editor.close();
    if(details!=null)details.dismiss();
@@ -326,30 +329,10 @@ public class Phone extends Activity {
   message("Call not placed. Use Emergency on the lock screen.");
  }
  void settings(){
-  var options=new ArrayList<ActionSheet.Option>();
-  options.add(ActionSheet.Option.of("Default Ringtone",()->rings.choose(RingSettings.DEFAULT)));
-  options.add(ActionSheet.Option.of("Caller ID",()->showSheet(new ActionSheet(this,
-   "AD Phone remembers carrier names for Indian numbers for 30 days on this phone. Names can be inaccurate. Online searches are manual.",
-   null,List.of(ActionSheet.Option.destructive("Clear remembered names",()->{
-    CallerNames.prefs(this).edit().clear().apply();reload();message("Remembered caller names cleared.");
-   }))))));
-  if(!granted(BLUETOOTH_CONNECT))options.add(ActionSheet.Option.of("Identify Bluetooth Devices",()->
-    requestPermissions(new String[]{BLUETOOTH_CONNECT},83)));
-  var nm=getSystemService(NotificationManager.class);
-  if(Build.VERSION.SDK_INT>=36){
-   options.add(ActionSheet.Option.of("Live Alerts",nm.canPostPromotedNotifications(),()->{
-    try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
-       .putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}
-    catch(ActivityNotFoundException e){dispatch("alerts");}
-   }));
-   if(nm.canPostPromotedNotifications())options.add(ActionSheet.Option.of("Preview Live Alert · 15 seconds",()->{
-    CallAlerts.preview(this);
-    moveTaskToBack(true);
-   }));
-  }
-  options.add(ActionSheet.Option.of("Call notifications",CallAlerts.enabled(nm),()->dispatch("alerts")));
-  options.add(ActionSheet.Option.of("Full-screen calls when locked",nm.canUseFullScreenIntent(),()->dispatch("full")));
-  showSheet(new ActionSheet(this,"Dialer Settings",null,options));
+  if(ui.active||settingsPage!=null)return;
+  settingsPage=new SettingsPage(this);
+  settingsPage.setOnDismissListener(d->{if(settingsPage==d)settingsPage=null;});
+  settingsPage.show();
  }
  void pickOutput(Telecom t,List<AudioOutputs.Output> outputs){
   long callId=t.id;

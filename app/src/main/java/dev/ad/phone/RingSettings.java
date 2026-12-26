@@ -90,6 +90,7 @@ final class RingSettings {
   }
   edit.apply();
   if(p.details!=null)p.details.refreshRingtones();
+  if(p.settingsPage!=null&&p.settingsPage.isShowing())p.settingsPage.rebuild();
   p.message("Ringtone · "+title(p,key));
  }
  // Android channels have immutable sound settings. Reuse one channel per distinct sound.

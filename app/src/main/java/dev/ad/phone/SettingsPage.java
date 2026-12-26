@@ -1,0 +1,290 @@
+package dev.ad.phone;
+
+import android.app.Dialog;
+import android.app.NotificationManager;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.WindowInsets;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Space;
+import android.widget.TextView;
+import java.util.List;
+import static android.Manifest.permission.BLUETOOTH_CONNECT;
+
+final class SettingsPage extends Dialog {
+ final Phone p;
+ final Ui u;
+ final FrameLayout page;
+ final LinearLayout body;
+ final int touchSlop;
+ boolean closing, edgeDown, dragging;
+ float downX, downY, lastX, velX;
+ long lastTime;
+
+ SettingsPage(Phone phone) {
+  super(phone, phone.ui.dark
+    ? android.R.style.Theme_Material_NoActionBar
+    : android.R.style.Theme_Material_Light_NoActionBar);
+  p = phone;
+  u = p.ui;
+  touchSlop = ViewConfiguration.get(p).getScaledTouchSlop();
+  if (getWindow() != null) {
+   getWindow().setWindowAnimations(0);
+   getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+  }
+
+  page = new FrameLayout(p);
+  page.setBackgroundColor(u.dark ? Color.BLACK : 0xfff2f2f7);
+  page.setForceDarkAllowed(false);
+
+  var foreground = column();
+  foreground.setOnApplyWindowInsetsListener((v, w) -> {
+   var in = w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+   v.setPadding(in.left + u.dp(16), in.top + u.dp(6), in.right + u.dp(16), in.bottom);
+   return w;
+  });
+
+  var toolbar = new LinearLayout(p);
+  toolbar.setGravity(Gravity.CENTER_VERTICAL);
+  var back = u.image("back", "Back", 21, u.white);
+  back.setBackground(u.glass(tint()));
+  Motion.attachPress(back, 0.88f, 0.78f);
+  back.setOnClickListener(v -> {
+   v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+   closeAnimated();
+  });
+  toolbar.addView(back, u.dp(46), u.dp(46));
+  var heading = u.label("Settings", 18, u.white);
+  heading.setTypeface(Typeface.DEFAULT_BOLD);
+  toolbar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+  toolbar.addView(new Space(p), u.dp(46), u.dp(46));
+  foreground.addView(toolbar, -1, u.dp(54));
+
+  var scroll = new ScrollView(p);
+  scroll.setVerticalScrollBarEnabled(false);
+  body = column();
+  body.setPadding(0, u.dp(6), 0, u.dp(32));
+  scroll.addView(body);
+  foreground.addView(scroll, -1, -1);
+
+  page.addView(foreground, new FrameLayout.LayoutParams(-1, -1));
+  page.setAlpha(0f);
+  setContentView(page);
+  rebuild();
+  page.post(() -> Motion.pushInRight(page, page.getWidth() > 0 ? page.getWidth() : u.dp(360)));
+ }
+
+ void rebuild() {
+  body.removeAllViews();
+
+  var largeTitle = u.label("Settings", 32, u.white);
+  largeTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+  largeTitle.setTypeface(Typeface.DEFAULT_BOLD);
+  largeTitle.setPadding(u.dp(4), u.dp(2), 0, u.dp(10));
+  body.addView(largeTitle, -1, u.dp(52));
+
+  // Sounds & Caller ID
+  body.addView(sectionHeader("SOUNDS & CALLER ID"));
+  var soundsCard = card();
+  addRow(soundsCard, "Default Ringtone", RingSettings.title(p, RingSettings.DEFAULT), true, false,
+    () -> p.rings.choose(RingSettings.DEFAULT));
+  soundsCard.addView(divider());
+  addRow(soundsCard, "Caller ID", "30-day cache", true, true, () ->
+    p.showSheet(new ActionSheet(p,
+      "AD Phone remembers carrier names for Indian numbers for 30 days on this phone. Names can be inaccurate. Online searches are manual.",
+      null,
+      List.of(ActionSheet.Option.destructive("Clear remembered names", () -> {
+       CallerNames.prefs(p).edit().clear().apply();
+       p.reload();
+       p.message("Remembered caller names cleared.");
+      })))));
+  body.addView(soundsCard, new LinearLayout.LayoutParams(-1, -2));
+
+  // Alerts & Lock Screen
+  var nm = p.getSystemService(NotificationManager.class);
+  body.addView(sectionHeader("ALERTS & LOCK SCREEN"));
+  var alertsCard = card();
+  boolean alertsOn = CallAlerts.enabled(nm);
+  addRow(alertsCard, "Call Notifications", alertsOn ? "On" : "Off", true, false,
+    () -> p.dispatch("alerts"));
+  alertsCard.addView(divider());
+  boolean fullOn = nm.canUseFullScreenIntent();
+  addRow(alertsCard, "Full-Screen When Locked", fullOn ? "On" : "Off", true, Build.VERSION.SDK_INT < 36,
+    () -> p.dispatch("full"));
+  if (Build.VERSION.SDK_INT >= 36) {
+   boolean liveOn = nm.canPostPromotedNotifications();
+   alertsCard.addView(divider());
+   addRow(alertsCard, "Live Alerts", liveOn ? "On" : "Off", true, !liveOn, () -> {
+    try {
+     p.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+       .putExtra(Settings.EXTRA_APP_PACKAGE, p.getPackageName()));
+    } catch (ActivityNotFoundException e) {
+     p.dispatch("alerts");
+    }
+   });
+   if (liveOn) {
+    alertsCard.addView(divider());
+    addRow(alertsCard, "Preview Live Alert", "15 sec", true, true, () -> {
+     CallAlerts.preview(p);
+     p.moveTaskToBack(true);
+    });
+   }
+  }
+  body.addView(alertsCard, new LinearLayout.LayoutParams(-1, -2));
+
+  // Devices / Permissions
+  if (!p.granted(BLUETOOTH_CONNECT)) {
+   body.addView(sectionHeader("DEVICES"));
+   var devCard = card();
+   addRow(devCard, "Identify Bluetooth Devices", "Allow", true, true,
+     () -> p.requestPermissions(new String[]{BLUETOOTH_CONNECT}, 83));
+   body.addView(devCard, new LinearLayout.LayoutParams(-1, -2));
+  }
+
+  var footer = u.label("All processing stays on your phone.", 13, u.grey);
+  footer.setGravity(Gravity.CENTER);
+  footer.setPadding(u.dp(12), u.dp(18), u.dp(12), u.dp(4));
+  body.addView(footer, -1, -2);
+ }
+
+ private void addRow(LinearLayout card, String label, String value, boolean chevron, boolean last, Runnable onClick) {
+  var row = new LinearLayout(p);
+  row.setGravity(Gravity.CENTER_VERTICAL);
+  row.setPadding(u.dp(16), 0, u.dp(14), 0);
+  Motion.attachRow(row, u.highlight, u.dp(last ? 18 : 8));
+  var title = u.label(label, 16, u.white);
+  title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+  row.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
+  if (value != null && !value.isBlank()) {
+   var val = u.label(value, 15, u.grey);
+   val.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+   var vlp = new LinearLayout.LayoutParams(-2, -1);
+   vlp.leftMargin = u.dp(10);
+   vlp.rightMargin = chevron ? u.dp(6) : 0;
+   row.addView(val, vlp);
+  }
+  if (chevron) {
+   row.addView(u.image("next", null, 14, u.grey), u.dp(16), u.dp(20));
+  }
+  row.setOnClickListener(v -> {
+   v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+   onClick.run();
+  });
+  card.addView(row, -1, u.dp(52));
+ }
+
+ private TextView sectionHeader(String text) {
+  var tv = u.label(text, 12, u.grey);
+  tv.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+  tv.setLetterSpacing(0.05f);
+  tv.setPadding(u.dp(16), u.dp(18), u.dp(16), u.dp(7));
+  return tv;
+ }
+
+ private LinearLayout column() {
+  var v = new LinearLayout(p);
+  v.setOrientation(LinearLayout.VERTICAL);
+  return v;
+ }
+
+ private LinearLayout card() {
+  var c = column();
+  c.setBackground(panel());
+  return c;
+ }
+
+ private View divider() {
+  var v = new View(p);
+  v.setBackgroundColor(u.dark ? 0x24ffffff : 0x1a000000);
+  var lp = new LinearLayout.LayoutParams(-1, Math.max(1, u.dp(1) / 2));
+  lp.leftMargin = u.dp(16);
+  v.setLayoutParams(lp);
+  return v;
+ }
+
+ private int tint() {
+  return u.dark ? 0x66314055 : 0x85ffffff;
+ }
+
+ private GradientDrawable panel() {
+  var d = u.rounded(u.dark ? 0xff1c1c1e : 0xffffffff, 20);
+  d.setStroke(1, u.dark ? 0x22ffffff : 0x14000000);
+  return d;
+ }
+
+ @Override
+ public boolean dispatchTouchEvent(MotionEvent ev) {
+  int action = ev.getActionMasked();
+  if (action == MotionEvent.ACTION_DOWN) {
+   if (!closing && ev.getRawX() <= u.dp(36)) {
+    edgeDown = true;
+    dragging = false;
+    downX = lastX = ev.getRawX();
+    downY = ev.getRawY();
+    velX = 0f;
+    lastTime = ev.getEventTime();
+   } else {
+    edgeDown = false;
+   }
+  } else if (edgeDown && action == MotionEvent.ACTION_MOVE) {
+   float dx = ev.getRawX() - downX, dy = ev.getRawY() - downY;
+   if (!dragging && dx > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+    dragging = true;
+    MotionEvent cancel = MotionEvent.obtain(ev);
+    cancel.setAction(MotionEvent.ACTION_CANCEL);
+    super.dispatchTouchEvent(cancel);
+    cancel.recycle();
+   }
+   if (dragging) {
+    velX = (ev.getRawX() - lastX) / Math.max(1f, ev.getEventTime() - lastTime);
+    lastX = ev.getRawX();
+    lastTime = ev.getEventTime();
+    float tx = Math.max(0f, dx);
+    page.setTranslationX(tx);
+    int w = Math.max(1, page.getWidth());
+    page.setAlpha(1f - 0.12f * Math.min(1f, tx / w));
+    return true;
+   }
+  } else if (edgeDown && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
+   boolean wasDragging = dragging;
+   dragging = false;
+   edgeDown = false;
+   if (wasDragging) {
+    int w = page.getWidth() > 0 ? page.getWidth() : u.dp(360);
+    if (page.getTranslationX() > w * 0.30f || velX > 0.65f) {
+     closeAnimated();
+    } else {
+     Motion.txSpring(page).snap(page.getTranslationX());
+     Motion.txSpring(page).to(0f, 340f, 0.85f);
+     Motion.alphaSpring(page).to(1f, 340f, 0.95f);
+    }
+    return true;
+   }
+  }
+  return super.dispatchTouchEvent(ev);
+ }
+
+ void closeAnimated() {
+  if (closing) return;
+  closing = true;
+  Motion.popOutRight(page, page.getWidth() > 0 ? page.getWidth() : u.dp(360), super::dismiss);
+ }
+
+ @Override
+ public void onBackPressed() {
+  closeAnimated();
+ }
+}
