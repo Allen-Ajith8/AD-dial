@@ -204,6 +204,14 @@ public class DeviceChecks extends Phone {
   var b=android.graphics.Bitmap.createBitmap(320,480,android.graphics.Bitmap.Config.ARGB_8888);
   var mask=android.graphics.Bitmap.createBitmap(32,32,android.graphics.Bitmap.Config.ARGB_8888);
   var photo=new Posters.Photo(b,mask);
+  CallPosters.remember(this,"555-0100","sample",photo);
+  var pending=CallPosters.request(this,"5550100");
+  check(pending.isDone()&&pending==CallPosters.request(this,"555 0100"),"reuse warmed call photo");
+  var art=new PosterArt("Alex",false,true,true);
+  art.apply(pending.join());
+  check(art.photo==photo&&!art.loading,"poster available before first render");
+  CallPosters.clear();
+  Log.i(TAG,"PASS immediate first-frame contact poster and shared lookup");
   var studio=new PosterStudio(this,"sample","Alex",photo,true);
   studio.preview.layout(0,0,200,420);
   studio.move(2,100,210,0,0);

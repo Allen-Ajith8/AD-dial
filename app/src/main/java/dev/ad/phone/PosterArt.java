@@ -10,6 +10,10 @@ final class PosterArt extends Drawable {
  final TextPaint title=new TextPaint(Paint.ANTI_ALIAS_FLAG);
  Posters.Photo photo;
  String ended;
+ boolean loading;
+ void apply(CallPosters.Result result){
+  loading=false;depth=result.depth();update(result.photo());
+ }
  boolean depth=true;
  final boolean incoming,showTitle,dimScrim;
  PosterArt(String name,boolean incoming){this(name,incoming,incoming,!incoming);}
@@ -20,15 +24,19 @@ final class PosterArt extends Drawable {
  public void draw(Canvas c){
   float w=getBounds().width(),h=getBounds().height();
   if(w<=0||h<=0)return;
+  if(loading)c.drawColor(0xff15161b);
+  else if(photo==null){
   paint.setShader(new LinearGradient(0,0,w*.25f,h,new int[]{0xff7395d8,0xff656bc0,0xff313b7b,0xff131731},new float[]{0,.34f,.68f,1},Shader.TileMode.CLAMP));
   c.drawRect(0,0,w,h,paint);
   glow(c,w,h,.06f,.38f,.51f,0xff6ac9cf);
   glow(c,w,h,1.09f,.29f,.44f,0xf5e99dbb);
   glow(c,w,h,.92f,.57f,.36f,0xde805cbe);
   glow(c,w,h,-.04f,.89f,.44f,0x99406292);
+  }
   paint.setShader(null);
   RectF dst=new RectF();
   Bitmap mask=null;
+  float crown=1;
   if(photo!=null){
    var image=photo.image();mask=depth&&(showTitle||ended!=null)?photo.mask():null;
    float scale=Math.max(w/image.getWidth(),h/image.getHeight());
@@ -37,17 +45,21 @@ final class PosterArt extends Drawable {
    if(photo.crop()!=null){
     RectF frame=photo.crop().bounds(image,w,h);
     x=frame.left;y=frame.top;dw=frame.width();dh=frame.height();
-   }else if(mask!=null){
-    // Give a tightly framed portrait enough headroom to overlap the title.
-    float crown=1;
-    for(int j=0;j<mask.getHeight();j++){
+   }
+   if(mask!=null){
+    int mw=mask.getWidth(),mh=mask.getHeight();
+    int[] pixels=new int[mw*mh];
+    mask.getPixels(pixels,0,mw,0,0,mw,mh);
+    for(int j=0;j<mh;j++){
      int hits=0;
-     for(int i=0;i<mask.getWidth();i++){
-      float px=x+i*dw/mask.getWidth();
-      if(px>w*.12f&&px<w*.88f&&Color.alpha(mask.getPixel(i,j))>160)hits++;
+     for(int i=0;i<mw;i++){
+      float px=x+i*dw/mw;
+      if(px>w*.12f&&px<w*.88f&&Color.alpha(pixels[j*mw+i])>160)hits++;
      }
-     if(hits>mask.getWidth()*.025f){crown=(float)j/mask.getHeight();break;}
+     if(hits>mw*.025f){crown=(float)j/mh;break;}
     }
+   }
+   if(photo.crop()==null&&mask!=null){
     if(crown<1)y=Math.min(.21f*h,Math.max(y,.208f*h-crown*dh));
     if(y>0){
      var shader=new BitmapShader(image,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
@@ -87,19 +99,7 @@ final class PosterArt extends Drawable {
   title.setTextSize(size);title.setLetterSpacing(-.035f);
   String label=TextUtils.ellipsize(name,title,w*.92f,TextUtils.TruncateAt.END).toString();
   float baseline=.22f*h;
-  if(mask!=null){
-   // Place the lower edge of the name just behind the crown when framing permits.
-   for(int j=0;j<mask.getHeight();j++){
-    int hits=0;
-    for(int i=0;i<mask.getWidth();i++){
-     float px=dst.left+i*dst.width()/mask.getWidth();
-     if(px>w*.12f&&px<w*.88f&&Color.alpha(mask.getPixel(i,j))>160)hits++;
-    }
-    if(hits>mask.getWidth()*.025f){
-     baseline=Math.max(.19f*h,Math.min(.36f*h,dst.top+j*dst.height()/mask.getHeight()+size*.18f));break;
-    }
-   }
-  }
+  if(crown<1)baseline=Math.max(.19f*h,Math.min(.36f*h,dst.top+crown*dst.height()+size*.18f));
   title.setShadowLayer(w*.022f,0,w*.004f,photo==null?0x22000000:0x65000000);
   int layer=c.saveLayer(0,0,w,h,null);
   c.drawText(label,w*.5f,baseline,title);

@@ -158,6 +158,7 @@ public class Telecom extends InCallService {
   public void onChildrenChanged(Call c,List<Call> l){refresh();}
  };
  public void onCallAdded(Call c){
+  CallPosters.request(this,number(c));
   getSystemService(NotificationManager.class).cancel(CallAlerts.ENDED);
   getSystemService(NotificationManager.class).cancel(15);
   instance=this;

@@ -1,0 +1,39 @@
+package dev.ad.phone;
+
+import android.content.Context;
+import android.os.SystemClock;
+import android.telephony.PhoneNumberUtils;
+import android.util.LruCache;
+import java.util.concurrent.*;
+
+// A contact card, call placement and Telecom callbacks can all request the same photo.
+final class CallPosters {
+ record Result(Posters.Photo photo,boolean depth){}
+ record Entry(long time,CompletableFuture<Result> result){}
+ private static final ExecutorService loader=Executors.newFixedThreadPool(2);
+ private static final LruCache<String,Entry> cache=new LruCache<>(3);
+ private static String key(String number){return PhoneNumberUtils.stripSeparators(number);}
+ static synchronized void clear(){cache.evictAll();}
+ static synchronized void remember(Context ctx,String number,String id,Posters.Photo photo){
+  if(number.isBlank()||photo==null||id.isBlank())return;
+  cache.put(key(number),new Entry(SystemClock.elapsedRealtime(),CompletableFuture.completedFuture(result(ctx,id,photo))));
+ }
+ static Result result(Context ctx,String id,Posters.Photo photo){
+  if(photo!=null)photo.image().prepareToDraw();
+  return new Result(photo,photo!=null&&ctx.getSharedPreferences("depth",0).getBoolean(id,true));
+ }
+ static synchronized CompletableFuture<Result> request(Context context,String number){
+  String key=key(number);
+  if(key.isBlank())return CompletableFuture.completedFuture(new Result(null,false));
+  long now=SystemClock.elapsedRealtime();
+  Entry previous=cache.get(key);
+  if(previous!=null&&now-previous.time()<30000)return previous.result();
+  Context app=context.getApplicationContext();
+  var future=CompletableFuture.supplyAsync(()->{
+   String id=Posters.lookup(app,number);
+   return result(app,id,Posters.read(app,id));
+  },loader).exceptionally(error->new Result(null,false));
+  cache.put(key,new Entry(now,future));
+  return future;
+ }
+}

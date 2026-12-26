@@ -205,6 +205,7 @@ final class ContactEdit extends Dialog {
    try{
     var ops=changes(entry,full,digits);
     if(!ops.isEmpty())p.getContentResolver().applyBatch(ContactsContract.AUTHORITY,ops);
+    CallPosters.clear();
     String id=lookup.isEmpty()?Posters.lookup(p,digits):lookup;
     p.runOnUiThread(()->{
      if(!isShowing())return;

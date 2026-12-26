@@ -138,6 +138,7 @@ final class PosterStudio extends Dialog {
     var edit=p.getSharedPreferences("depth",0).edit();
     if(photo==null)edit.remove(id);else edit.putBoolean(id,depth);
     edit.apply();
+    CallPosters.clear();
     p.runOnUiThread(()->{
      if(p.isDestroyed())return;
      if(p.details!=null&&id.equals(p.details.resolvedId))p.details.displayPhoto(photo);

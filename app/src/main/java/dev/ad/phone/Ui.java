@@ -34,9 +34,8 @@ class Ui {
  View keypadErase;
  boolean syncingDigits=false;
  String lastBanner="";
- long cachedPhotoRingId=0;
- Posters.Photo cachedPhoto=null;
- boolean cachedDepth=true;
+ private String posterNumber="";
+ private java.util.concurrent.CompletableFuture<CallPosters.Result> callPhoto;
  boolean buildingKeypad=false;
  int start,end;
  final boolean dark;
@@ -164,6 +163,7 @@ class Ui {
   colors(isCall);
   if(editing&&list!=null){rows=next;start=Arrays.asList(rows).indexOf("list")+1;end=Arrays.asList(rows).indexOf("stop");((BaseAdapter)list.getAdapter()).notifyDataSetChanged();return;}
   if(!isCall){
+   callPhoto=null;posterNumber="";
    int newTab=next.length>0?parseTab(next[next.length-1]):0;
    String banner=next.length>0&&next[0].startsWith("link\t")?next[0]:"";
    if(tabBar!=null&&!wasActive&&lastTab==2&&newTab==2&&banner.equals(lastBanner)&&keypadDigits!=null){
@@ -332,21 +332,18 @@ class Ui {
   root.setBackground(art);
   Telecom t=Telecom.instance;
   ringId=t==null?0:t.id;
-  if(ringId!=0&&ringId==cachedPhotoRingId&&cachedPhoto!=null){
-   art.depth=cachedDepth;art.update(cachedPhoto);
-  }else{
-   String number=Telecom.number(t==null?null:t.primary);
-   if(!number.isBlank())Posters.worker.execute(()->{
-    String id=Posters.lookup(p,number);
-    var photo=Posters.read(p,id);
-    boolean depth=p.getSharedPreferences("depth",0).getBoolean(id,true);
-    if(photo!=null)p.runOnUiThread(()->{
-     if(root.getBackground()==art){
-      cachedPhotoRingId=ringId;cachedPhoto=photo;cachedDepth=depth;
-      art.depth=depth;art.update(photo);
-     }
-    });
-   });
+  String number=Telecom.number(t==null?null:t.primary);
+  if(callPhoto==null||!number.equals(posterNumber)){
+   posterNumber=number;
+   callPhoto=CallPosters.request(p,number);
+  }
+  var ready=callPhoto.getNow(null);
+  if(ready!=null)art.apply(ready);
+  else{
+   art.loading=true;
+   callPhoto.thenAcceptAsync(result->{
+    if(root.getBackground()==art&&!p.isDestroyed())art.apply(result);
+   },p.getMainExecutor());
   }
   wasActive=true;wasIncoming=incoming;wasTones=isTones;
   if(incoming){

@@ -388,6 +388,7 @@ public class Phone extends Activity {
     if(addingTo!=null&&(t==null||t.primary!=addingTo||!t.canAdd())){
      finishAdd(true);message("Another call is unavailable now.");return;
     }
+    CallPosters.request(this,n);
     tm.placeCall(tel,new Bundle());
     finishAdd(false);
     Core.event("placed:"+n);render();

@@ -195,6 +195,7 @@ final class ContactDetails extends Dialog {
    p.runOnUiThread(()->{
     if(!isShowing()||p.isDestroyed())return;
     resolvedId=id;
+    if(photo!=null)for(var pe:phones)CallPosters.remember(p,pe.raw(),id,photo);
     starred=finalStarred;
     if(photo!=null)displayPhoto(photo);
     if(!id.isBlank()){
