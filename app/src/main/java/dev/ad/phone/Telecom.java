@@ -266,10 +266,12 @@ public class Telecom extends InCallService {
   catch(RuntimeException e){failed.run();}
  }
  void updateProximity(){
-  boolean onEarpiece=activeEndpoint!=null
-    ? activeEndpoint.getEndpointType()==CallEndpoint.TYPE_EARPIECE
+  CallEndpoint ep=activeEndpoint!=null?activeEndpoint:getCurrentCallEndpoint();
+  boolean onEarpiece=ep!=null
+    ? ep.getEndpointType()==CallEndpoint.TYPE_EARPIECE
     : (getCallAudioState()==null||getCallAudioState().getRoute()==CallAudioState.ROUTE_EARPIECE);
-  boolean shouldHold=primary!=null&&(state(primary)==Call.STATE_ACTIVE||state(primary)==Call.STATE_DIALING)&&onEarpiece;
+  int s=primary==null?Call.STATE_DISCONNECTED:state(primary);
+  boolean shouldHold=primary!=null&&(s==Call.STATE_ACTIVE||s==Call.STATE_DIALING||s==Call.STATE_CONNECTING||s==Call.STATE_HOLDING)&&onEarpiece;
   try{
    if(shouldHold){
     if(proximityLock==null){
@@ -287,6 +289,7 @@ public class Telecom extends InCallService {
  public void onDestroy(){
   handler.removeCallbacksAndMessages(null);
   changing=null;
+  dtmfCall=null;
   if(proximityLock!=null&&proximityLock.isHeld()){
    try{proximityLock.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY);}catch(RuntimeException ignored){}
   }
@@ -386,7 +389,7 @@ public class Telecom extends InCallService {
   if(primary==null){
    nm.cancel(CallAlerts.RINGING);
    nm.cancel(CallAlerts.ACTIVE);
-   if(previous!=null&&instance==this)showEnd(previous,nm);
+   if(previous!=null&&instance==this&&connected.containsKey(previous))showEnd(previous,nm);
   }else{
    boolean ring=state(primary)==Call.STATE_RINGING;
    lookupCaller(primary);
@@ -423,6 +426,13 @@ public class Telecom extends InCallService {
   }
   if(Phone.visible!=null)Phone.visible.render();
  }
+ Call dtmfCall;
+ final Runnable stopTone=()->{
+  if(dtmfCall!=null){
+   try{dtmfCall.stopDtmfTone();}catch(RuntimeException ignored){}
+   dtmfCall=null;
+  }
+ };
  void act(String action){
   Call c=primary;if(c==null)return;
   switch(action){
@@ -443,8 +453,13 @@ public class Telecom extends InCallService {
    case "swap": swap();break;
    case "merge": if(!c.getConferenceableCalls().isEmpty())c.conference(c.getConferenceableCalls().get(0));else c.mergeConference();break;
    default: if(action.startsWith("tone:")){
+    handler.removeCallbacks(stopTone);
+    if(dtmfCall!=null&&dtmfCall!=c){
+     try{dtmfCall.stopDtmfTone();}catch(RuntimeException ignored){}
+    }
+    dtmfCall=c;
     c.playDtmfTone(action.charAt(5));
-    new android.os.Handler(getMainLooper()).postDelayed(c::stopDtmfTone,150);
+    handler.postDelayed(stopTone,150);
    }
   }
  }

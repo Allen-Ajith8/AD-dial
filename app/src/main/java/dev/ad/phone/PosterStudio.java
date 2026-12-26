@@ -127,6 +127,8 @@ final class PosterStudio extends Dialog {
    else if(event.getActionMasked()==MotionEvent.ACTION_MOVE){
     if(dragging)move(1,lastX,lastY,x-lastX,y-lastY);
     dragging=true;
+   }else if(event.getActionMasked()==MotionEvent.ACTION_UP||event.getActionMasked()==MotionEvent.ACTION_CANCEL){
+    dragging=false;
    }
    lastX=x;lastY=y;return true;
   });

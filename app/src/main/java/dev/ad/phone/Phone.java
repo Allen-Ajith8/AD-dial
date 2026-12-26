@@ -60,13 +60,18 @@ public class Phone extends Activity {
  }
  ActionSheet audioPicker;
  ActionSheet waitPrompt;
+ Runnable waitCancel;
  void showWait(Telecom service){
   Call call=service.primary;
   String digits=service.waits.get(call);
   if(digits==null||Telecom.state(call)!=Call.STATE_ACTIVE||(sheet!=null&&sheet==waitPrompt))return;
+  boolean[] handled={false};
+  waitCancel=()->{
+   if(!handled[0]&&digits.equals(service.waits.get(call)))service.waits.remove(call);
+  };
   waitPrompt=new ActionSheet(this,"Send the remaining digits?",null,List.of(
-   ActionSheet.Option.of("Send digits",()->service.proceed(call,digits,true)),
-   ActionSheet.Option.of("Skip",()->service.proceed(call,digits,false))));
+   ActionSheet.Option.of("Send digits",()->{handled[0]=true;service.proceed(call,digits,true);}),
+   ActionSheet.Option.of("Skip",()->{handled[0]=true;service.proceed(call,digits,false);})));
   showSheet(waitPrompt);
  }
  void closeAudioPicker(){
@@ -94,7 +99,15 @@ public class Phone extends Activity {
   sheetCallId=t!=null&&t.primary!=null?t.id:0;
   if(sheet!=null)sheet.dismiss();
   sheet=next;
-  sheet.setOnDismissListener(d->{if(sheet==d)sheet=null;if(audioPicker==d)audioPicker=null;});
+  sheet.setOnDismissListener(d->{
+   if(sheet==d)sheet=null;
+   if(audioPicker==d)audioPicker=null;
+   if(waitPrompt==d){
+    waitPrompt=null;
+    Runnable cancel=waitCancel;waitCancel=null;
+    if(cancel!=null)cancel.run();
+   }
+  });
   sheet.show();
  }
  void editContact(String id,String name,String number){
@@ -113,6 +126,7 @@ public class Phone extends Activity {
   details.show();
  }
  protected void onDestroy(){
+  finishAdd(false);
   if(ui!=null)ui.root.removeCallbacks(endTimeout);
   if(tones!=null)tones.release();
   if(sheet!=null)sheet.dismiss();
