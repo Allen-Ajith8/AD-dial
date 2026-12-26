@@ -162,7 +162,7 @@ class Ui {
     String newDigits="",subLine="caption\t ";
     for(String line:next){
      if(line.startsWith("center\t"))newDigits=line.substring(7);
-     else if(line.startsWith("match\t")||line.startsWith("link\t")||line.startsWith("caption\t"))subLine=line;
+     else if(line.startsWith("match\t")||line.startsWith("link\tAdd")||line.startsWith("caption\t"))subLine=line;
     }
     digits=newDigits;
     if(!keypadDigits.getText().toString().equals(newDigits)){

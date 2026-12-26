@@ -65,6 +65,13 @@ public class Telecom extends InCallService {
   refresh();
  }
  public void onCallAudioStateChanged(CallAudioState a){if(primary!=null)refresh();}
+ public void onCanAddCallChanged(boolean allowed){if(primary!=null)refresh();}
+ boolean canAdd(){
+  if(primary==null||changing!=null||!canAddCall())return false;
+  int s=state(primary);
+  return (s==Call.STATE_ACTIVE||s==Call.STATE_HOLDING)
+    &&!primary.getDetails().hasProperty(Call.Details.PROPERTY_NETWORK_IDENTIFIED_EMERGENCY_CALL);
+ }
  public void onCallEndpointChanged(CallEndpoint callEndpoint){activeEndpoint=callEndpoint;refresh();}
  public void onAvailableCallEndpointsChanged(List<CallEndpoint> availableEndpoints){
   List<CallEndpoint> next=availableEndpoints==null?List.of():new ArrayList<>(availableEndpoints);

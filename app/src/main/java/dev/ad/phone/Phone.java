@@ -21,6 +21,29 @@ public class Phone extends Activity {
  ContactDetails details;
  ContactEdit editing;
  ActionSheet sheet;
+ Call addingTo;
+ final android.window.OnBackInvokedCallback cancelAdd=()->finishAdd(true);
+ void beginAdd(Telecom service,Call selected){
+  if(service!=Telecom.instance||service.primary!=selected||!service.canAdd())return;
+  var lock=getSystemService(KeyguardManager.class);
+  if(lock.isKeyguardLocked()){
+   lock.requestDismissKeyguard(this,new KeyguardManager.KeyguardDismissCallback(){
+    public void onDismissSucceeded(){if(!isDestroyed())beginAdd(service,selected);}
+   });
+   return;
+  }
+  addingTo=selected;
+  getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,cancelAdd);
+  Core.event("prefill:");
+  render();
+ }
+ void finishAdd(boolean redraw){
+  if(addingTo==null)return;
+  addingTo=null;
+  getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(cancelAdd);
+  Core.event("clear");
+  if(redraw)render();
+ }
  ActionSheet audioPicker;
  void closeAudioPicker(){
   if(audioPicker!=null)audioPicker.dismiss();
@@ -96,6 +119,7 @@ public class Phone extends Activity {
  }
  public void onNewIntent(Intent i){super.onNewIntent(i);receive(i);if(visible==this)reload();}
  void receive(Intent i){
+  if("dev.ad.phone.SHOW".equals(i.getAction()))finishAdd(false);
   if(CallAlerts.VIEW_MISSED.equals(i.getAction())){
    if(details!=null)details.dismiss();
    Core.event("tab:0");Core.event("filter:1");
@@ -180,18 +204,21 @@ public class Phone extends Activity {
  void render(){
   Telecom t=Telecom.instance;
   boolean active=t!=null&&t.primary!=null;
+  if(addingTo!=null&&(!active||t.primary!=addingTo||!t.canAdd()||getSystemService(KeyguardManager.class).isKeyguardLocked()))
+   finishAdd(false);
+  boolean inCall=active&&addingTo==null;
   syncSheet(active?t.id:0,active&&Telecom.state(t.primary)==Call.STATE_RINGING);
-  if(active){
+  if(inCall){
    if(editing!=null)editing.dismiss();
    editor.close();
    if(details!=null)details.dismiss();
   }
-  setShowWhenLocked(active);setTurnScreenOn(active);
+  setShowWhenLocked(inCall);setTurnScreenOn(inCall);
   if(!active&&getSystemService(KeyguardManager.class).isKeyguardLocked()){finish();return;}
   var nm=getSystemService(NotificationManager.class);
   String flags=(role()?"d":"")+(CallAlerts.enabled(nm)?"n":"")+(nm.canUseFullScreenIntent()?"f":"")+
     (granted(READ_CONTACTS)?"p":"")+(granted(READ_CALL_LOG)?"r":"");
-  ui.show(Core.run(1,active?t.snapshot():"idle\t\t"+flags+"\n"+data));
+  ui.show(Core.run(1,inCall?t.snapshot():"idle\t\t"+flags+(addingTo==null?"":"a")+"\n"+data));
  }
  void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  void settings(){
@@ -218,6 +245,7 @@ public class Phone extends Activity {
    Telecom t=Telecom.instance;
    if(cmd.isEmpty()){render();return;}
    switch(cmd){
+    case "returncall":finishAdd(true);return;
     case "remind":case "message":{
      if(t==null||t.primary==null||Telecom.state(t.primary)!=Call.STATE_RINGING)return;
      String number=Telecom.number(t.primary);
@@ -249,6 +277,7 @@ public class Phone extends Activity {
      if(t==null||t.primary==null)return;
      Call selected=t.primary;
      List<ActionSheet.Option> options=new ArrayList<>();
+     if(t.canAdd())options.add(ActionSheet.Option.of("Add Call",()->beginAdd(t,selected)));
      Call other=t.held();
      if(t.canSwap())options.add(ActionSheet.Option.of("Swap",()->{if(t.primary==selected&&t.held()==other)t.act("swap");}));
      if(!selected.getConferenceableCalls().isEmpty()||selected.getDetails().can(Call.Details.CAPABILITY_MERGE_CONFERENCE))
@@ -332,7 +361,11 @@ public class Phone extends Activity {
     if(!role()){dispatch("role");return;}
     if(!granted(CALL_PHONE)){requestPermissions(new String[]{CALL_PHONE},4);return;}
     String n=cmd.substring(5);
+    if(addingTo!=null&&(t==null||t.primary!=addingTo||!t.canAdd())){
+     finishAdd(true);message("Another call is unavailable now.");return;
+    }
     getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel",n,null),new Bundle());
+    finishAdd(false);
     Core.event("placed:"+n);render();
    }else if(t!=null)t.act(cmd);
   }catch(RuntimeException ex){message("Action unavailable. Check phone permissions and SIM status.");}

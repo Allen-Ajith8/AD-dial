@@ -174,7 +174,9 @@ impl Model {
             return out;
         }
         let tabs = ["Calls", "Contacts", "Keypad", "Search"];
-        if !flags.contains('d') {
+        if flags.contains('a') {
+            out.push_str("link\tReturn to call\treturncall\n")
+        } else if !flags.contains('d') {
             out.push_str("link\tSet as default phone\trole\n")
         } else if !flags.contains('n') {
             out.push_str("link\tEnable call alerts\talerts\n")
@@ -518,6 +520,15 @@ mod tests {
         let idx_hash = s.find("alpha\t#\ncontact\t911").unwrap();
         assert!(idx_a < idx_m && idx_m < idx_hash);
         assert!(!s.contains("section\tContacts"));
+    }
+    #[test]
+    fn add_call_opens_an_empty_keypad_without_dialing() {
+        let mut m=Model::default();
+        m.event("set:5550100");
+        assert_eq!(m.event("prefill:"),"");
+        let screen=m.screen("idle\t\tdnfrpa\n");
+        assert!(screen.starts_with("link\tReturn to call\treturncall\n"));
+        assert!(screen.contains("center\t\n") && screen.contains("digit\t1\tkey:1"));
     }
     #[test]
     fn hold_controls_require_a_live_capability() {
