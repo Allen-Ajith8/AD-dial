@@ -42,7 +42,8 @@ public class Telecom extends InCallService {
   String n=number(call);
   if(n.equals(lookupNumbers.get(call)))return;
   lookupNumbers.put(call,n);contactNames.remove(call);
-  if(n.isBlank()||call.getDetails().getContactDisplayName()!=null)return;
+  String known=call.getDetails().getContactDisplayName();
+  if(n.isBlank()||(known!=null&&!known.isBlank()))return;
   Directory.worker.execute(()->{
    var uri=Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI,Uri.encode(n));
    try(var c=getContentResolver().query(uri,new String[]{PhoneLookup.DISPLAY_NAME},null,null,null)){

@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 final class AudioOutputs {
  enum Kind {
   EAR("Earpiece","earpiece"), SPEAKER("Speaker","audio"), HEADSET("Headphones","headphones"),
-  CAR("Car","car"), BLUETOOTH("Bluetooth","bluetooth"), OTHER("Audio","bluetooth");
+  CAR("Car","car"), BLUETOOTH("Bluetooth","bluetooth"), OTHER("Audio","audio");
   final String label,glyph;
   Kind(String label,String glyph){this.label=label;this.glyph=glyph;}
  }
@@ -57,7 +57,9 @@ final class AudioOutputs {
   List<Output> outputs=new ArrayList<>();
   int route=state==null?0:state.getRoute();
   BluetoothDevice activeBt=state==null?null:state.getActiveBluetoothDevice();
-  if(!available.isEmpty()){
+  if(available.isEmpty()&&current!=null&&state==null){
+   outputs.add(output(current,legacy(current.getEndpointType()),null,true));
+  }else if(!available.isEmpty()){
    boolean known=current!=null&&available.stream().anyMatch(e->e.getIdentifier().equals(current.getIdentifier()));
    for(var ep:available){
     int r=legacy(ep.getEndpointType());
