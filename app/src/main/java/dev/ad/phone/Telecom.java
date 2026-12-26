@@ -50,6 +50,7 @@ public class Telecom extends InCallService {
   public void onChildrenChanged(Call c,List<Call> l){refresh();}
  };
  public void onCallAdded(Call c){
+  getSystemService(NotificationManager.class).cancel(15);
   instance=this;
   live.add(c);
   c.registerCallback(cb);

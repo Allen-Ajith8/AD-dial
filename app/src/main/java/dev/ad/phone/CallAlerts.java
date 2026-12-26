@@ -10,6 +10,15 @@ public final class CallAlerts extends BroadcastReceiver {
  static final String PROMOTE="android.requestPromotedOngoing";
  static final String VIEW_MISSED="dev.ad.phone.VIEW_MISSED";
  static final String CLEAR="dev.ad.phone.CLEAR_MISSED";
+ static void preview(Context ctx){
+  var open=PendingIntent.getActivity(ctx,15,new Intent(ctx,Phone.class),PendingIntent.FLAG_IMMUTABLE);
+  var b=new Notification.Builder(ctx,"ongoing").setSmallIcon(android.R.drawable.sym_action_call)
+   .setCategory(Notification.CATEGORY_CALL).setContentTitle("AD Phone · Preview")
+   .setContentText("Live Alert test · No active call").setOngoing(true).setContentIntent(open)
+   .setUsesChronometer(true).setWhen(System.currentTimeMillis()).setTimeoutAfter(15000);
+  b.getExtras().putBoolean(PROMOTE,true);
+  ctx.getSystemService(NotificationManager.class).notify(15,b.build());
+ }
  static void channels(NotificationManager nm){
   var ring=new NotificationChannel("incoming","Incoming calls",NotificationManager.IMPORTANCE_HIGH);
   ring.setSound(null,null);

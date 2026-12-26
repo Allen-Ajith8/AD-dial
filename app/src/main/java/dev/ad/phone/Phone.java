@@ -203,6 +203,10 @@ public class Phone extends Activity {
        .putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}
     catch(ActivityNotFoundException e){dispatch("alerts");}
    }));
+   if(nm.canPostPromotedNotifications())options.add(ActionSheet.Option.of("Preview Live Alert · 15 seconds",()->{
+    CallAlerts.preview(this);
+    moveTaskToBack(true);
+   }));
   }
   options.add(ActionSheet.Option.of("Call notifications",CallAlerts.enabled(nm),()->dispatch("alerts")));
   options.add(ActionSheet.Option.of("Full-screen calls when locked",nm.canUseFullScreenIntent(),()->dispatch("full")));
