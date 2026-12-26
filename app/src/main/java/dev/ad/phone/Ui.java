@@ -742,6 +742,14 @@ class Ui {
    var title=label(f[1],32,white);title.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);title.setTypeface(Typeface.DEFAULT_BOLD);
    r.addView(title,new LinearLayout.LayoutParams(0,dp(64),1));
    if(f.length>2){
+    if(f[4].equals("menu")){
+     var settings=image("settings","Dialer settings",21,white);
+     settings.setBackground(glass(surface));
+     Motion.attachPress(settings,0.88f,0.78f);
+     settings.setOnClickListener(v->p.settings());
+     var lp=new LinearLayout.LayoutParams(dp(46),dp(46));lp.rightMargin=dp(10);
+     r.addView(settings,lp);
+    }
     var button=image(f[4],f[4].equals("menu")?"Filter calls":"Add contact",18,white);
     button.setBackground(glass(surface));button.setElevation(dp(3));
     if(f[4].equals("menu")){

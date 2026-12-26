@@ -3,9 +3,11 @@ package dev.ad.phone;
 import android.app.*;
 import android.content.*;
 import android.telecom.TelecomManager;
+import android.os.Build;
 
 public final class CallAlerts extends BroadcastReceiver {
  static final int ACTIVE=12, RINGING=13, MISSED=14;
+ static final String PROMOTE="android.requestPromotedOngoing";
  static final String VIEW_MISSED="dev.ad.phone.VIEW_MISSED";
  static final String CLEAR="dev.ad.phone.CLEAR_MISSED";
  static void channels(NotificationManager nm){
@@ -26,12 +28,19 @@ public final class CallAlerts extends BroadcastReceiver {
   return true;
  }
  static Notification call(Context ctx,boolean ring,boolean full,String name,String label,PendingIntent open,
-                          PendingIntent end,PendingIntent answer){
+                          PendingIntent end,PendingIntent answer,long connectedAt){
   var person=new Person.Builder().setName(name.isBlank()?"Unknown caller":name).setImportant(true).build();
   var b=new Notification.Builder(ctx,ring?"incoming":"ongoing")
     .setSmallIcon(android.R.drawable.sym_action_call).setCategory(Notification.CATEGORY_CALL)
     .setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
     .setContentIntent(open).setContentText(label).setContentTitle(person.getName());
+  if(Build.VERSION.SDK_INT>=36){
+   b.getExtras().putBoolean(PROMOTE,true);
+   if(ring||connectedAt<=0||label.equals("On hold"))
+    b.setShortCriticalText(ring?"Call":label.equals("On hold")?"Held":"Dial");
+  }
+  if(!ring&&connectedAt>0&&!label.equals("On hold"))
+   b.setWhen(connectedAt).setUsesChronometer(true).setShowWhen(true);
   if(ring){
    if(full)b.setFullScreenIntent(open,true).setStyle(Notification.CallStyle.forIncomingCall(person,end,answer));
    else b.addAction(0,"Decline",end).addAction(0,"Answer",answer);

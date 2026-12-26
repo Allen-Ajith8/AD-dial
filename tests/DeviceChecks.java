@@ -123,11 +123,16 @@ public class DeviceChecks extends Phone {
  void notifications(){
   var pi=android.app.PendingIntent.getActivity(this,22,new Intent(this,DeviceChecks.class),android.app.PendingIntent.FLAG_IMMUTABLE);
   for(boolean full:new boolean[]{true,false}){
-   var n=CallAlerts.call(this,true,full,"Alex","Incoming call",pi,pi,pi);
+   var n=CallAlerts.call(this,true,full,"Alex","Incoming call",pi,pi,pi,0);
+   if(android.os.Build.VERSION.SDK_INT>=36)
+    check(n.extras.getBoolean(CallAlerts.PROMOTE)&&n.hasPromotableCharacteristics(),"incoming promotion");
    check(n.actions.length>=2&&(n.fullScreenIntent!=null)==full&&n.getChannelId().equals("incoming"),"incoming actions");
   }
-  var ongoing=CallAlerts.call(this,false,false,"Alex","Connected",pi,pi,null);
+  var ongoing=CallAlerts.call(this,false,false,"Alex","Connected",pi,pi,null,System.currentTimeMillis()-10000);
+  if(android.os.Build.VERSION.SDK_INT>=36)
+   check(ongoing.hasPromotableCharacteristics()&&ongoing.extras.getBoolean("android.showChronometer"),"live call duration");
   check(ongoing.actions.length>=1&&ongoing.getChannelId().equals("ongoing"),"ongoing");
+  Log.i(TAG,"PASS Live Alert promotion eligibility and ongoing call timer");
   var missed=CallAlerts.missed(this,2,"5550100");
   check(missed.number==2&&missed.contentIntent!=null&&missed.deleteIntent!=null,"missed");
   Log.i(TAG,"PASS incoming with and without full screen, ongoing and missed call notifications");

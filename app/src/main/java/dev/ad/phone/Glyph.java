@@ -30,6 +30,14 @@ final class Glyph extends Drawable {
   ink.setStyle(Paint.Style.FILL);
   ink.setBlendMode(null);
   switch(name){
+   case "settings":{
+    ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(2.2f);
+    c.drawCircle(12,12,3,ink);
+    c.drawCircle(12,12,8,ink);
+    ink.setStrokeWidth(3.3f);
+    for(int i=0;i<8;i++){c.drawLine(12,3.5f,12,2,ink);c.rotate(45,12,12);}
+    break;
+   }
    case "Contacts":{
     int layer=c.saveLayer(0,0,24,24,null);
     c.drawCircle(12f,12f,10.5f,ink);

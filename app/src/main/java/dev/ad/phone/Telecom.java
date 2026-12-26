@@ -173,12 +173,14 @@ public class Telecom extends InCallService {
    var open=PendingIntent.getActivity(this,0,open(),PendingIntent.FLAG_IMMUTABLE);
    var end=button(ring?"reject":"end");
    var answer=ring?button("answer"):null;
+   boolean locked=getSystemService(KeyguardManager.class).isKeyguardLocked()||
+     !getSystemService(PowerManager.class).isInteractive();
    try{
     nm.notify(ring?CallAlerts.RINGING:CallAlerts.ACTIVE,
-      CallAlerts.call(this,ring,ring&&nm.canUseFullScreenIntent(),name(),label(),open,end,answer));
+      CallAlerts.call(this,ring,ring&&locked&&nm.canUseFullScreenIntent(),name(),label(),open,end,answer,primary.getDetails().getConnectTimeMillis()));
    }catch(SecurityException|IllegalArgumentException ex){
     if(ring)try{
-     nm.notify(CallAlerts.RINGING,CallAlerts.call(this,true,false,name(),label(),open,end,answer));
+     nm.notify(CallAlerts.RINGING,CallAlerts.call(this,true,false,name(),label(),open,end,answer,0));
     }catch(SecurityException|IllegalArgumentException ignored){}
    }
   }
