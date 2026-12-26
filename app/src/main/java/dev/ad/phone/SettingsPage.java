@@ -233,9 +233,13 @@ final class SettingsPage extends Dialog {
   var content = card();
   content.setPadding(u.dp(18), u.dp(18), u.dp(18), u.dp(20));
 
-  var bodyTv = u.label(message, 15, u.white);
+  var bodyTv = new TextView(p);
+  bodyTv.setText(message);
+  bodyTv.setTextColor(u.white);
+  bodyTv.setTextSize(15);
+  bodyTv.setSingleLine(false);
   bodyTv.setGravity(Gravity.START | Gravity.TOP);
-  bodyTv.setLineSpacing(u.dp(4), 1.0f);
+  bodyTv.setLineSpacing(u.dp(5), 1.0f);
   bodyTv.setTextIsSelectable(true);
   content.addView(bodyTv, -1, -2);
 
