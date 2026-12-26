@@ -8,6 +8,12 @@ import android.os.Build;
 public final class CallAlerts extends BroadcastReceiver {
  static final int ACTIVE=12, RINGING=13, MISSED=14, ENDED=16;
  static final int END_MS=1100;
+ static SharedPreferences prefs(Context ctx){return ctx.getSharedPreferences("alerts",0);}
+ static boolean alertsPref(Context ctx){return prefs(ctx).getBoolean("alerts_on",true);}
+ static boolean fullPref(Context ctx){return prefs(ctx).getBoolean("full_on",true);}
+ static boolean livePref(Context ctx){return prefs(ctx).getBoolean("live_on",true);}
+ static boolean btPref(Context ctx){return prefs(ctx).getBoolean("bt_id",true);}
+ static int previewSec(Context ctx){return prefs(ctx).getInt("preview_sec",15);}
  static String talkTime(long elapsedMs){
   long seconds=Math.max(0,elapsedMs)/1000;
   if(seconds>=3600)return String.format(java.util.Locale.ROOT,"%d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60);
@@ -18,7 +24,7 @@ public final class CallAlerts extends BroadcastReceiver {
     .setContentTitle("Call ended · "+duration).setContentText("Total talk time · "+duration)
     .setCategory(Notification.CATEGORY_CALL).setVisibility(Notification.VISIBILITY_PRIVATE)
     .setOngoing(true).setOnlyAlertOnce(true).setTimeoutAfter(END_MS);
-  if(Build.VERSION.SDK_INT>=36){
+  if(Build.VERSION.SDK_INT>=36&&livePref(ctx)){
    b.getExtras().putBoolean(PROMOTE,true);
    b.setShortCriticalText(duration);
   }
@@ -29,13 +35,14 @@ public final class CallAlerts extends BroadcastReceiver {
  static final String PICK_AUDIO="dev.ad.phone.PICK_AUDIO";
  record Controls(boolean muted,PendingIntent mic,PendingIntent audio,String device){}
  static final String CLEAR="dev.ad.phone.CLEAR_MISSED";
- static void preview(Context ctx){
+ static void preview(Context ctx){preview(ctx,previewSec(ctx)*1000L);}
+ static void preview(Context ctx,long ms){
   var open=PendingIntent.getActivity(ctx,15,new Intent(ctx,Phone.class),PendingIntent.FLAG_IMMUTABLE);
   var b=new Notification.Builder(ctx,"ongoing").setSmallIcon(android.R.drawable.sym_action_call)
    .setCategory(Notification.CATEGORY_CALL).setContentTitle("AD Phone · Preview")
-   .setContentText("Live Alert test · No active call").setOngoing(true).setContentIntent(open)
-   .setUsesChronometer(true).setWhen(System.currentTimeMillis()).setTimeoutAfter(15000);
-  b.getExtras().putBoolean(PROMOTE,true);
+   .setContentText("Live Alert test · "+(ms/1000)+" sec").setOngoing(true).setContentIntent(open)
+   .setUsesChronometer(true).setWhen(System.currentTimeMillis()).setTimeoutAfter(ms);
+  if(livePref(ctx))b.getExtras().putBoolean(PROMOTE,true);
   ctx.getSystemService(NotificationManager.class).notify(15,b.build());
  }
  static void channels(NotificationManager nm){
@@ -62,7 +69,7 @@ public final class CallAlerts extends BroadcastReceiver {
     .setSmallIcon(android.R.drawable.sym_action_call).setCategory(Notification.CATEGORY_CALL)
     .setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
     .setContentIntent(open).setContentText(label).setContentTitle(person.getName());
-  if(Build.VERSION.SDK_INT>=36){
+  if(Build.VERSION.SDK_INT>=36&&livePref(ctx)){
    b.getExtras().putBoolean(PROMOTE,true);
    if(ring||connectedAt<=0||label.equals("On hold"))
     b.setShortCriticalText(ring?person.getName().toString():label.equals("On hold")?"Held":"Dial");

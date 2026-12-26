@@ -403,7 +403,7 @@ public class Telecom extends InCallService {
    boolean locked=getSystemService(KeyguardManager.class).isKeyguardLocked()||
      !getSystemService(PowerManager.class).isInteractive();
    var settings=nm.getNotificationChannel(channel);
-   boolean full=ring&&locked&&nm.canUseFullScreenIntent();
+   boolean full=ring&&locked&&nm.canUseFullScreenIntent()&&CallAlerts.fullPref(this);
    boolean posted=false;
    try{
     nm.notify(ring?CallAlerts.RINGING:CallAlerts.ACTIVE,

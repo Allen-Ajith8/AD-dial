@@ -18,10 +18,12 @@ import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.Space;
 import android.widget.TextView;
 import java.util.List;
+import java.util.function.Consumer;
 import static android.Manifest.permission.BLUETOOTH_CONNECT;
 
 final class SettingsPage extends Dialog {
@@ -117,42 +119,111 @@ final class SettingsPage extends Dialog {
   var nm = p.getSystemService(NotificationManager.class);
   body.addView(sectionHeader("ALERTS & LOCK SCREEN"));
   var alertsCard = card();
-  boolean alertsOn = CallAlerts.enabled(nm);
-  addRow(alertsCard, "Call Notifications", alertsOn ? "On" : "Off", true, false,
-    () -> p.dispatch("alerts"));
+  boolean alertsSysOn = CallAlerts.enabled(nm);
+  boolean alertsOn = alertsSysOn && CallAlerts.alertsPref(p);
+  addRow(alertsCard, "Call Notifications", alertsOn ? "On" : "Off", true, false, anchor ->
+    showPopup(anchor, List.of(
+      new PopItem("On", alertsOn, () -> {
+       CallAlerts.prefs(p).edit().putBoolean("alerts_on", true).apply();
+       if (!alertsSysOn) p.dispatch("alerts");
+       rebuild();
+      }),
+      new PopItem("Off", !alertsOn, () -> {
+       CallAlerts.prefs(p).edit().putBoolean("alerts_on", false).apply();
+       rebuild();
+      }),
+      new PopItem("System Settings", false, () -> p.dispatch("alerts")))));
   alertsCard.addView(divider());
-  boolean fullOn = nm.canUseFullScreenIntent();
-  addRow(alertsCard, "Full-Screen When Locked", fullOn ? "On" : "Off", true, Build.VERSION.SDK_INT < 36,
-    () -> p.dispatch("full"));
+
+  boolean fullSysOn = nm.canUseFullScreenIntent();
+  boolean fullOn = fullSysOn && CallAlerts.fullPref(p);
+  addRow(alertsCard, "Full-Screen When Locked", fullOn ? "On" : "Off", true, Build.VERSION.SDK_INT < 36, anchor ->
+    showPopup(anchor, List.of(
+      new PopItem("On", fullOn, () -> {
+       CallAlerts.prefs(p).edit().putBoolean("full_on", true).apply();
+       if (!fullSysOn) p.dispatch("full");
+       rebuild();
+      }),
+      new PopItem("Off", !fullOn, () -> {
+       CallAlerts.prefs(p).edit().putBoolean("full_on", false).apply();
+       rebuild();
+      }),
+      new PopItem("System Settings", false, () -> p.dispatch("full")))));
+
   if (Build.VERSION.SDK_INT >= 36) {
-   boolean liveOn = nm.canPostPromotedNotifications();
+   boolean liveSysOn = nm.canPostPromotedNotifications();
+   boolean liveOn = liveSysOn && CallAlerts.livePref(p);
    alertsCard.addView(divider());
-   addRow(alertsCard, "Live Alerts", liveOn ? "On" : "Off", true, !liveOn, () -> {
-    try {
-     p.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
-       .putExtra(Settings.EXTRA_APP_PACKAGE, p.getPackageName()));
-    } catch (ActivityNotFoundException e) {
-     p.dispatch("alerts");
-    }
-   });
-   if (liveOn) {
-    alertsCard.addView(divider());
-    addRow(alertsCard, "Preview Live Alert", "15 sec", true, true, () -> {
-     CallAlerts.preview(p);
-     p.moveTaskToBack(true);
-    });
-   }
+   addRow(alertsCard, "Live Alerts", liveOn ? "On" : "Off", true, false, anchor ->
+     showPopup(anchor, List.of(
+       new PopItem("On", liveOn, () -> {
+        CallAlerts.prefs(p).edit().putBoolean("live_on", true).apply();
+        if (!liveSysOn) {
+         try {
+          p.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, p.getPackageName()));
+         } catch (ActivityNotFoundException e) {
+          p.dispatch("alerts");
+         }
+        }
+        rebuild();
+       }),
+       new PopItem("Off", !liveOn, () -> {
+        CallAlerts.prefs(p).edit().putBoolean("live_on", false).apply();
+        rebuild();
+       }),
+       new PopItem("System Settings", false, () -> {
+        try {
+         p.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+           .putExtra(Settings.EXTRA_APP_PACKAGE, p.getPackageName()));
+        } catch (ActivityNotFoundException e) {
+         p.dispatch("alerts");
+        }
+       }))));
+   alertsCard.addView(divider());
+   int sec = CallAlerts.previewSec(p);
+   addRow(alertsCard, "Preview Live Alert", sec + " sec", true, true, anchor ->
+     showPopup(anchor, List.of(
+       new PopItem("5 sec", sec == 5, () -> {
+        CallAlerts.prefs(p).edit().putInt("preview_sec", 5).apply();
+        rebuild();
+       }),
+       new PopItem("10 sec", sec == 10, () -> {
+        CallAlerts.prefs(p).edit().putInt("preview_sec", 10).apply();
+        rebuild();
+       }),
+       new PopItem("15 sec", sec == 15, () -> {
+        CallAlerts.prefs(p).edit().putInt("preview_sec", 15).apply();
+        rebuild();
+       }),
+       new PopItem("30 sec", sec == 30, () -> {
+        CallAlerts.prefs(p).edit().putInt("preview_sec", 30).apply();
+        rebuild();
+       }),
+       new PopItem("Preview now", false, () -> {
+        CallAlerts.preview(p, sec * 1000L);
+        p.moveTaskToBack(true);
+       }))));
   }
   body.addView(alertsCard, new LinearLayout.LayoutParams(-1, -2));
 
   // Devices / Permissions
-  if (!p.granted(BLUETOOTH_CONNECT)) {
-   body.addView(sectionHeader("DEVICES"));
-   var devCard = card();
-   addRow(devCard, "Identify Bluetooth Devices", "Allow", true, true,
-     () -> p.requestPermissions(new String[]{BLUETOOTH_CONNECT}, 83));
-   body.addView(devCard, new LinearLayout.LayoutParams(-1, -2));
-  }
+  body.addView(sectionHeader("DEVICES"));
+  var devCard = card();
+  boolean btGranted = p.granted(BLUETOOTH_CONNECT);
+  boolean btOn = btGranted && CallAlerts.btPref(p);
+  addRow(devCard, "Identify Bluetooth Devices", btOn ? "On" : "Off", true, true, anchor ->
+    showPopup(anchor, List.of(
+      new PopItem("On", btOn, () -> {
+       CallAlerts.prefs(p).edit().putBoolean("bt_id", true).apply();
+       if (!btGranted) p.requestPermissions(new String[]{BLUETOOTH_CONNECT}, 83);
+       rebuild();
+      }),
+      new PopItem("Off", !btOn, () -> {
+       CallAlerts.prefs(p).edit().putBoolean("bt_id", false).apply();
+       rebuild();
+      }))));
+  body.addView(devCard, new LinearLayout.LayoutParams(-1, -2));
 
   // About
   body.addView(sectionHeader("ABOUT"));
@@ -272,7 +343,76 @@ final class SettingsPage extends Dialog {
   root.post(() -> Motion.pushInRight(root, root.getWidth() > 0 ? root.getWidth() : u.dp(360)));
  }
 
+ record PopItem(String label, boolean selected, Runnable action) {}
+
+ private void showPopup(View anchor, List<PopItem> items) {
+  var panel = column();
+  var bg = u.rounded(u.dark ? 0xf2242428 : 0xf8ffffff, 16);
+  bg.setStroke(1, u.dark ? 0x33ffffff : 0x1a000000);
+  panel.setBackground(bg);
+  panel.setElevation(u.dp(14));
+  panel.setPadding(u.dp(4), u.dp(4), u.dp(4), u.dp(4));
+
+  int width = u.dp(196);
+  var pop = new PopupWindow(panel, width, -2, true);
+  pop.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+  pop.setOutsideTouchable(true);
+  pop.setElevation(u.dp(14));
+
+  for (int i = 0; i < items.size(); i++) {
+   var it = items.get(i);
+   var row = new LinearLayout(p);
+   row.setGravity(Gravity.CENTER_VERTICAL);
+   row.setPadding(u.dp(14), 0, u.dp(12), 0);
+   Motion.attachRow(row, u.highlight, u.dp(12));
+
+   var lbl = u.label(it.label(), 15, it.selected() ? 0xff007aff : u.white);
+   lbl.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+   if (it.selected()) lbl.setTypeface(Typeface.DEFAULT_BOLD);
+   row.addView(lbl, new LinearLayout.LayoutParams(0, -1, 1));
+
+   if (it.selected()) {
+    var check = u.label("✓", 15, 0xff007aff);
+    check.setTypeface(Typeface.DEFAULT_BOLD);
+    row.addView(check, u.dp(22), -1);
+   }
+
+   row.setOnClickListener(v -> {
+    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+    pop.dismiss();
+    it.action().run();
+   });
+   panel.addView(row, -1, u.dp(42));
+   if (i < items.size() - 1) {
+    var sep = new View(p);
+    sep.setBackgroundColor(u.dark ? 0x1fffffff : 0x14000000);
+    var slp = new LinearLayout.LayoutParams(-1, Math.max(1, u.dp(1) / 2));
+    slp.leftMargin = u.dp(12);
+    slp.rightMargin = u.dp(12);
+    panel.addView(sep, slp);
+   }
+  }
+
+  panel.setAlpha(0f);
+  panel.setScaleX(0.9f);
+  panel.setScaleY(0.9f);
+  panel.setPivotX(width - u.dp(20));
+  panel.setPivotY(0f);
+
+  int xOff = Math.max(0, anchor.getWidth() - width - u.dp(4));
+  pop.showAsDropDown(anchor, xOff, -u.dp(4));
+  panel.post(() -> {
+   Motion.alphaSpring(panel).to(1f, 500f, 0.9f);
+   Motion.scaleSpring(panel).snap(0.9f);
+   Motion.scaleSpring(panel).to(1f, 440f, 0.78f);
+  });
+ }
+
  private void addRow(LinearLayout card, String label, String value, boolean chevron, boolean last, Runnable onClick) {
+  addRow(card, label, value, chevron, last, v -> onClick.run());
+ }
+
+ private void addRow(LinearLayout card, String label, String value, boolean chevron, boolean last, Consumer<View> onClick) {
   var row = new LinearLayout(p);
   row.setGravity(Gravity.CENTER_VERTICAL);
   row.setPadding(u.dp(16), 0, u.dp(14), 0);
@@ -293,7 +433,7 @@ final class SettingsPage extends Dialog {
   }
   row.setOnClickListener(v -> {
    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-   onClick.run();
+   onClick.accept(v);
   });
   card.addView(row, -1, u.dp(52));
  }
