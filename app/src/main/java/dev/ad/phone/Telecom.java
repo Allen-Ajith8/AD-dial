@@ -130,28 +130,24 @@ public class Telecom extends InCallService {
   if(next!=primary){id=System.nanoTime();Core.event("idle");}
   primary=next;
   updateProximity();
-  if(primary==null)nm.cancel(12);
-  else {
+  if(primary==null){
+   nm.cancel(CallAlerts.RINGING);
+   nm.cancel(CallAlerts.ACTIVE);
+  }else{
    boolean ring=state(primary)==Call.STATE_RINGING;
-   String channel=ring?"incoming":"ongoing";
-   var ch=new NotificationChannel(channel,ring?"Incoming calls":"Active calls",ring?4:2);
-   ch.setSound(null,null);
-   nm.createNotificationChannel(ch);
-   var pi=PendingIntent.getActivity(this,0,open(),PendingIntent.FLAG_IMMUTABLE);
-   var person=new Person.Builder().setName(name().isBlank()?"Unknown":name()).setImportant(true).build();
-   var b=new Notification.Builder(this,channel).setSmallIcon(android.R.drawable.sym_action_call)
-     .setCategory(Notification.CATEGORY_CALL).setOngoing(true).setContentIntent(pi).setContentText(label())
-     .setContentTitle(person.getName());
+   nm.cancel(ring?CallAlerts.ACTIVE:CallAlerts.RINGING);
+   CallAlerts.channels(nm);
+   var open=PendingIntent.getActivity(this,0,open(),PendingIntent.FLAG_IMMUTABLE);
+   var end=button(ring?"reject":"end");
+   var answer=ring?button("answer"):null;
    try{
-    if(ring&&nm.canUseFullScreenIntent()){
-     b.setFullScreenIntent(pi,true).setStyle(Notification.CallStyle.forIncomingCall(person,button("reject"),button("answer")));
-    }else if(ring){
-     b.addAction(0,"Decline",button("reject")).addAction(0,"Answer",button("answer"));
-    }else{
-     b.addAction(0,"End call",button("end"));
-    }
-    nm.notify(12,b.build());
-   }catch(SecurityException | IllegalArgumentException ignored){}
+    nm.notify(ring?CallAlerts.RINGING:CallAlerts.ACTIVE,
+      CallAlerts.call(this,ring,ring&&nm.canUseFullScreenIntent(),name(),label(),open,end,answer));
+   }catch(SecurityException|IllegalArgumentException ex){
+    if(ring)try{
+     nm.notify(CallAlerts.RINGING,CallAlerts.call(this,true,false,name(),label(),open,end,answer));
+    }catch(SecurityException|IllegalArgumentException ignored){}
+   }
   }
   if(Phone.visible!=null)Phone.visible.render();
  }

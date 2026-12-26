@@ -2,6 +2,7 @@ package dev.ad.phone;
 import android.content.*;
 public class Actions extends BroadcastReceiver {
  public void onReceive(Context c,Intent i){
+  if(CallAlerts.CLEAR.equals(i.getAction())){CallAlerts.clear(c);return;}
    Telecom t=Telecom.instance;
    if(t!=null && i.getLongExtra("id",-1)==t.id) t.act(i.getAction());
  }

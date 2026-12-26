@@ -120,6 +120,18 @@ public class DeviceChecks extends Phone {
   check(position[0]==rows.length-1,"final letter");
   Log.i(TAG,"PASS continuous alphabet drag across empty sections to last contact");
  }
+ void notifications(){
+  var pi=android.app.PendingIntent.getActivity(this,22,new Intent(this,DeviceChecks.class),android.app.PendingIntent.FLAG_IMMUTABLE);
+  for(boolean full:new boolean[]{true,false}){
+   var n=CallAlerts.call(this,true,full,"Alex","Incoming call",pi,pi,pi);
+   check(n.actions.length>=2&&(n.fullScreenIntent!=null)==full&&n.getChannelId().equals("incoming"),"incoming actions");
+  }
+  var ongoing=CallAlerts.call(this,false,false,"Alex","Connected",pi,pi,null);
+  check(ongoing.actions.length>=1&&ongoing.getChannelId().equals("ongoing"),"ongoing");
+  var missed=CallAlerts.missed(this,2,"5550100");
+  check(missed.number==2&&missed.contentIntent!=null&&missed.deleteIntent!=null,"missed");
+  Log.i(TAG,"PASS incoming with and without full screen, ongoing and missed call notifications");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -136,6 +148,7 @@ public class DeviceChecks extends Phone {
     audio();
     directory();
     alphabet();
+    notifications();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}

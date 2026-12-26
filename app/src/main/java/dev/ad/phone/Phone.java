@@ -78,6 +78,7 @@ public class Phone extends Activity {
  boolean role(){return getSystemService(RoleManager.class).isRoleHeld(RoleManager.ROLE_DIALER);}
  public void onCreate(Bundle b){
   super.onCreate(b);
+  CallAlerts.channels(getSystemService(NotificationManager.class));
   tones=new Tones(this);
   editor=new PosterEditor(this,b);
   ui=new Ui(this);
@@ -93,8 +94,13 @@ public class Phone extends Activity {
   super.onActivityResult(req,result,data);
   if(req==42&&result==RESULT_OK&&data!=null&&data.getData()!=null)editor.picked(data.getData());
  }
- public void onNewIntent(Intent i){super.onNewIntent(i);receive(i);}
+ public void onNewIntent(Intent i){super.onNewIntent(i);receive(i);if(visible==this)reload();}
  void receive(Intent i){
+  if(CallAlerts.VIEW_MISSED.equals(i.getAction())){
+   if(details!=null)details.dismiss();
+   Core.event("tab:0");Core.event("filter:1");
+   CallAlerts.clear(this);
+  }
   if(Intent.ACTION_DIAL.equals(i.getAction())){
    if(details!=null)details.dismiss();
    Core.event("prefill:"+(i.getData()==null?"":i.getData().getSchemeSpecificPart()));
@@ -183,7 +189,7 @@ public class Phone extends Activity {
   setShowWhenLocked(active);setTurnScreenOn(active);
   if(!active&&getSystemService(KeyguardManager.class).isKeyguardLocked()){finish();return;}
   var nm=getSystemService(NotificationManager.class);
-  String flags=(role()?"d":"")+(nm.areNotificationsEnabled()?"n":"")+(nm.canUseFullScreenIntent()?"f":"")+
+  String flags=(role()?"d":"")+(CallAlerts.enabled(nm)?"n":"")+(nm.canUseFullScreenIntent()?"f":"")+
     (granted(READ_CONTACTS)?"p":"")+(granted(READ_CALL_LOG)?"r":"");
   ui.show(Core.run(1,active?t.snapshot():"idle\t\t"+flags+"\n"+data));
  }

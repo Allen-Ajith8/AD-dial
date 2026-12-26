@@ -19,5 +19,8 @@
   </service>
   <provider android:name=".CardShare" android:authorities="dev.ad.phone.cards" android:exported="false" android:grantUriPermissions="true"/>
   <receiver android:name=".Actions" android:exported="false"/>
+  <receiver android:name=".CallAlerts" android:exported="true" android:permission="android.permission.MODIFY_PHONE_STATE">
+   <intent-filter><action android:name="android.telecom.action.SHOW_MISSED_CALLS_NOTIFICATION"/></intent-filter>
+  </receiver>
  </application>
 </manifest>

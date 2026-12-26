@@ -1,0 +1,66 @@
+package dev.ad.phone;
+
+import android.app.*;
+import android.content.*;
+import android.telecom.TelecomManager;
+
+public final class CallAlerts extends BroadcastReceiver {
+ static final int ACTIVE=12, RINGING=13, MISSED=14;
+ static final String VIEW_MISSED="dev.ad.phone.VIEW_MISSED";
+ static final String CLEAR="dev.ad.phone.CLEAR_MISSED";
+ static void channels(NotificationManager nm){
+  var ring=new NotificationChannel("incoming","Incoming calls",NotificationManager.IMPORTANCE_HIGH);
+  ring.setSound(null,null);
+  var active=new NotificationChannel("ongoing","Active calls",NotificationManager.IMPORTANCE_LOW);
+  active.setSound(null,null);
+  nm.createNotificationChannel(ring);
+  nm.createNotificationChannel(active);
+  nm.createNotificationChannel(new NotificationChannel("missed","Missed calls",NotificationManager.IMPORTANCE_DEFAULT));
+ }
+ static boolean enabled(NotificationManager nm){
+  if(!nm.areNotificationsEnabled())return false;
+  for(String key:new String[]{"incoming","missed"}){
+   var channel=nm.getNotificationChannel(key);
+   if(channel!=null&&channel.getImportance()==NotificationManager.IMPORTANCE_NONE)return false;
+  }
+  return true;
+ }
+ static Notification call(Context ctx,boolean ring,boolean full,String name,String label,PendingIntent open,
+                          PendingIntent end,PendingIntent answer){
+  var person=new Person.Builder().setName(name.isBlank()?"Unknown caller":name).setImportant(true).build();
+  var b=new Notification.Builder(ctx,ring?"incoming":"ongoing")
+    .setSmallIcon(android.R.drawable.sym_action_call).setCategory(Notification.CATEGORY_CALL)
+    .setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+    .setContentIntent(open).setContentText(label).setContentTitle(person.getName());
+  if(ring){
+   if(full)b.setFullScreenIntent(open,true).setStyle(Notification.CallStyle.forIncomingCall(person,end,answer));
+   else b.addAction(0,"Decline",end).addAction(0,"Answer",answer);
+  }else b.addAction(0,"End call",end);
+  return b.build();
+ }
+ static Notification missed(Context ctx,int count,String number){
+  Intent view=new Intent(ctx,Phone.class).setAction(VIEW_MISSED)
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+  var open=PendingIntent.getActivity(ctx,MISSED,view,PendingIntent.FLAG_IMMUTABLE);
+  var clear=PendingIntent.getBroadcast(ctx,MISSED,new Intent(ctx,Actions.class).setAction(CLEAR),PendingIntent.FLAG_IMMUTABLE);
+  return new Notification.Builder(ctx,"missed").setSmallIcon(android.R.drawable.sym_call_missed)
+   .setCategory(Notification.CATEGORY_MISSED_CALL).setVisibility(Notification.VISIBILITY_PRIVATE)
+   .setContentTitle(count==1?"Missed call":count+" missed calls")
+   .setContentText(count==1&&number!=null&&!number.isBlank()?number:"View missed calls")
+   .setNumber(count).setAutoCancel(true).setContentIntent(open).setDeleteIntent(clear).build();
+ }
+ static void clear(Context ctx){
+  ctx.getSystemService(NotificationManager.class).cancel(MISSED);
+  try{ctx.getSystemService(TelecomManager.class).cancelMissedCallsNotification();}
+  catch(SecurityException ignored){}
+ }
+ @Override public void onReceive(Context ctx,Intent intent){
+  if(!TelecomManager.ACTION_SHOW_MISSED_CALLS_NOTIFICATION.equals(intent.getAction()))return;
+  int count=intent.getIntExtra(TelecomManager.EXTRA_NOTIFICATION_COUNT,1);
+  var nm=ctx.getSystemService(NotificationManager.class);
+  if(count<=0){nm.cancel(MISSED);return;}
+  channels(nm);
+  try{nm.notify(MISSED,missed(ctx,count,intent.getStringExtra(TelecomManager.EXTRA_NOTIFICATION_PHONE_NUMBER)));}
+  catch(SecurityException ignored){}
+ }
+}
