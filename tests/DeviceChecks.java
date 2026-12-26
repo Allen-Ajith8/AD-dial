@@ -157,6 +157,14 @@ public class DeviceChecks extends Phone {
   }
   Log.i(TAG,"PASS waiting call options and hold/disconnect confirmation");
  }
+ void emergencyCheck(){
+  var uri=Uri.fromParts("tel","5550100",null);
+  Intent intent=systemDial("test.system.dialer",uri);
+  check(Intent.ACTION_DIAL.equals(intent.getAction())&&"test.system.dialer".equals(intent.getPackage())&&uri.equals(intent.getData()),"explicit dial only");
+  check(Core.event("prefill:5550100").isEmpty(),"no implicit dialing");
+  Core.event("clear");
+  Log.i(TAG,"PASS emergency fallback intent construction only, no call placed");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -176,6 +184,7 @@ public class DeviceChecks extends Phone {
     notifications();
     hold();
     callWaiting();
+    emergencyCheck();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}

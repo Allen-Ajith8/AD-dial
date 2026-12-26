@@ -463,6 +463,14 @@ class Ui {
  }
  void updateKeypadSub(String line){
   if(keypadSub==null)return;
+  if(p.emergency(digits)){
+   keypadSub.setText("Emergency call");
+   keypadSub.setTextColor(0xffff453a);
+   keypadSub.setOnClickListener(null);
+   keypadSub.setClickable(false);
+   Motion.toggleSpring(keypadSub,true);
+   return;
+  }
   if(line.startsWith("match\t")){
    String[] f=line.split("\t",-1);
    String cname=f.length>1?f[1]:"";

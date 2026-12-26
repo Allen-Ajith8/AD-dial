@@ -221,6 +221,24 @@ public class Phone extends Activity {
   ui.show(Core.run(1,inCall?t.snapshot():"idle\t\t"+flags+(addingTo==null?"":"a")+"\n"+data));
  }
  void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+ boolean emergency(String number){
+  if(number==null||number.isEmpty())return false;
+  try{return getSystemService(android.telephony.TelephonyManager.class).isEmergencyNumber(number);}
+  catch(RuntimeException e){
+   try{return android.telephony.PhoneNumberUtils.isLocalEmergencyNumber(this,number);}
+   catch(RuntimeException unavailable){return false;}
+  }
+ }
+ static Intent systemDial(String pkg,Uri tel){
+  return new Intent(Intent.ACTION_DIAL,tel).setPackage(pkg);
+ }
+ void emergencyFallback(TelecomManager tm,Uri tel){
+  String pkg=tm.getSystemDialerPackage();
+  if(pkg!=null&&!pkg.isBlank()&&!pkg.equals(getPackageName())){
+   try{startActivity(systemDial(pkg,tel));return;}catch(RuntimeException ignored){}
+  }
+  message("Call not placed. Use Emergency on the lock screen.");
+ }
  void settings(){
   var options=new ArrayList<ActionSheet.Option>();
   var nm=getSystemService(NotificationManager.class);
@@ -358,13 +376,21 @@ public class Phone extends Activity {
      showSheet(new ActionSheet(this,"Choose line",null,simOpts));return;
    }
    if(cmd.startsWith("call:")){
+    String n=cmd.substring(5);
+    Uri tel=Uri.fromParts("tel",n,null);
+    var tm=getSystemService(TelecomManager.class);
+    if(emergency(n)){
+     if(!role()||!granted(CALL_PHONE)){emergencyFallback(tm,tel);return;}
+     try{tm.placeCall(tel,new Bundle());}
+     catch(RuntimeException e){emergencyFallback(tm,tel);return;}
+     finishAdd(false);Core.event("clear");render();return;
+    }
     if(!role()){dispatch("role");return;}
     if(!granted(CALL_PHONE)){requestPermissions(new String[]{CALL_PHONE},4);return;}
-    String n=cmd.substring(5);
     if(addingTo!=null&&(t==null||t.primary!=addingTo||!t.canAdd())){
      finishAdd(true);message("Another call is unavailable now.");return;
     }
-    getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel",n,null),new Bundle());
+    tm.placeCall(tel,new Bundle());
     finishAdd(false);
     Core.event("placed:"+n);render();
    }else if(t!=null)t.act(cmd);
