@@ -6,11 +6,15 @@ import android.util.AtomicFile;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 import static android.provider.ContactsContract.CommonDataKinds.Phone.*;
 
 class Directory {
- static volatile String cached;
- static volatile String cachedKey="";
+ static final ExecutorService worker=Executors.newSingleThreadExecutor();
+ static final AtomicLong generation=new AtomicLong();
+ record Snapshot(String key,String body){}
+ static volatile Snapshot cached;
 
  static String permKey(boolean contacts,boolean logs){
   return (contacts?"p":"")+(logs?"r":"");
@@ -20,26 +24,27 @@ class Directory {
   return new AtomicFile(new File(ctx.getFilesDir(),"directory.cache"));
  }
 
- static String loadCache(Context ctx,boolean contacts,boolean logs){
+ static synchronized String loadCache(Context ctx,boolean contacts,boolean logs){
   String key=permKey(contacts,logs);
   if(key.isEmpty())return "";
-  if(cached!=null&&key.equals(cachedKey))return cached;
+  if(cached!=null&&key.equals(cached.key()))return cached.body();
   try{
    byte[] bytes=cacheFile(ctx).readFully();
    String text=new String(bytes,StandardCharsets.UTF_8);
    int nl=text.indexOf('\n');
    if(nl>=0&&text.substring(0,nl).equals(key)){
     String body=text.substring(nl+1);
-    cached=body;cachedKey=key;
+    cached=new Snapshot(key,body);
     return body;
    }
   }catch(IOException|RuntimeException ignored){}
   return "";
  }
 
- static void saveCache(Context ctx,boolean contacts,boolean logs,String data){
+ static synchronized void saveCache(Context ctx,boolean contacts,boolean logs,String data,long token){
+  if(token!=generation.get())return;
   String key=permKey(contacts,logs);
-  cached=data;cachedKey=key;
+  cached=new Snapshot(key,data);
   AtomicFile target=cacheFile(ctx);
   FileOutputStream out=null;
   try{

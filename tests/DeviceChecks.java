@@ -89,6 +89,16 @@ public class DeviceChecks extends Phone {
   check(audioPicker==null||!audioPicker.isShowing(),"stale devices closed");
   Log.i(TAG,"PASS audio success, error callback and picker dismissal");
  }
+ void directory(){
+  long older=Directory.generation.incrementAndGet(),newer=Directory.generation.incrementAndGet();
+  Directory.saveCache(this,true,true,"fresh",newer);
+  Directory.saveCache(this,true,true,"stale",older);
+  check(Directory.loadCache(this,true,true).equals("fresh"),"cache generation");
+  Directory.cached=null;
+  check(Directory.loadCache(this,true,false).isEmpty(),"permission mismatch");
+  check(Directory.loadCache(this,true,true).equals("fresh"),"disk cache generation");
+  Log.i(TAG,"PASS stale cache rejected in memory and on disk, permission isolation");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -103,6 +113,7 @@ public class DeviceChecks extends Phone {
     recents();
     incoming();
     audio();
+    directory();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}

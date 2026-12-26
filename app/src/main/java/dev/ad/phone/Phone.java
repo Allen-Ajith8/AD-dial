@@ -14,7 +14,7 @@ import static android.Manifest.permission.*;
 public class Phone extends Activity {
  static Phone visible;
  String data="",query="";
- int generation;
+ String dataKey="";
  Ui ui;
  Tones tones;
  PosterEditor editor;
@@ -103,19 +103,34 @@ public class Phone extends Activity {
  public void onResume(){super.onResume();visible=this;reload();}
  public void onPause(){visible=null;super.onPause();}
  void reload(){
-  int token=++generation;
+  long token=Directory.generation.incrementAndGet();
   boolean p=granted(READ_CONTACTS),r=granted(READ_CALL_LOG);
-  if(!p&&!r)data="";
-  else if(data.isEmpty())data=Directory.loadCache(getApplicationContext(),p,r);
+  String key=Directory.permKey(p,r);
+  if(!key.equals(dataKey)){
+   data="";
+   dataKey=key;
+   var snapshot=Directory.cached;
+   if(snapshot!=null&&key.equals(snapshot.key()))data=snapshot.body();
+  }
   render();
   if(!p&&!r)return;
-  new Thread(()->{
-   String s=Directory.read(getApplicationContext(),p,r);
-   Directory.saveCache(getApplicationContext(),p,r,s);
-   runOnUiThread(()->{
-    if(token==generation&&!isDestroyed()&&!s.equals(data)){data=s;render();}
-   });
-  }).start();
+  Context app=getApplicationContext();
+  boolean cold=data.isEmpty();
+  Directory.worker.execute(()->{
+   if(token!=Directory.generation.get())return;
+   if(cold)publishDirectory(token,Directory.loadCache(app,p,r));
+   String s=Directory.read(app,p,r);
+   Directory.saveCache(app,p,r,s,token);
+   publishDirectory(token,s);
+  });
+ }
+ void publishDirectory(long token,String result){
+  runOnUiThread(()->{
+   if(token==Directory.generation.get()&&!isDestroyed()&&!result.equals(data)){
+    data=result;
+    render();
+   }
+  });
  }
  public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
   super.onRequestPermissionsResult(request,permissions,results);
