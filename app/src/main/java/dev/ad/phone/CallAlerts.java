@@ -6,7 +6,24 @@ import android.telecom.TelecomManager;
 import android.os.Build;
 
 public final class CallAlerts extends BroadcastReceiver {
- static final int ACTIVE=12, RINGING=13, MISSED=14;
+ static final int ACTIVE=12, RINGING=13, MISSED=14, ENDED=16;
+ static final int END_MS=1100;
+ static String talkTime(long elapsedMs){
+  long seconds=Math.max(0,elapsedMs)/1000;
+  if(seconds>=3600)return String.format(java.util.Locale.ROOT,"%d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60);
+  return String.format(java.util.Locale.ROOT,"%02d:%02d",seconds/60,seconds%60);
+ }
+ static Notification ended(Context ctx,String duration){
+  var b=new Notification.Builder(ctx,"ongoing").setSmallIcon(android.R.drawable.sym_action_call)
+    .setContentTitle("Call ended · "+duration).setContentText("Total talk time · "+duration)
+    .setCategory(Notification.CATEGORY_CALL).setVisibility(Notification.VISIBILITY_PRIVATE)
+    .setOngoing(true).setOnlyAlertOnce(true).setTimeoutAfter(END_MS);
+  if(Build.VERSION.SDK_INT>=36){
+   b.getExtras().putBoolean(PROMOTE,true);
+   b.setShortCriticalText(duration);
+  }
+  return b.build();
+ }
  static final String PROMOTE="android.requestPromotedOngoing";
  static final String VIEW_MISSED="dev.ad.phone.VIEW_MISSED";
  static final String PICK_AUDIO="dev.ad.phone.PICK_AUDIO";

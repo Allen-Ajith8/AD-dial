@@ -250,6 +250,17 @@ public class DeviceChecks extends Phone {
   check(AudioOutputs.current(legacy)==AudioOutputs.Kind.HEADSET&&AudioOutputs.alternative(legacy).kind()==AudioOutputs.Kind.SPEAKER,"wired fallback");
   Log.i(TAG,"PASS two-way audio toggle, multi-device picker, car, earbuds and wired routes");
  }
+ void ended(){
+  long start=Telecom.elapsedAtConnect(120000,93000,57000);
+  check(CallAlerts.talkTime(93000-start).equals("01:03"),"connected duration");
+  check(CallAlerts.talkTime(3661000).equals("1:01:01")&&CallAlerts.talkTime(0).equals("00:00"),"time format");
+  var alert=CallAlerts.ended(this,"01:03");
+  check(alert.getTimeoutAfter()==CallAlerts.END_MS&&alert.extras.getString("android.title").contains("01:03"),"end duration and timeout");
+  if(android.os.Build.VERSION.SDK_INT>=36)check(alert.hasPromotableCharacteristics(),"call ended promotion");
+  ui.showEnd("01:03");
+  check(ui.root.getChildCount()==1&&ui.root.getContentDescription().toString().contains("01:03"),"full screen end");
+  Log.i(TAG,"PASS call ended display, elapsed duration and one-second Live Alert");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -275,6 +286,7 @@ public class DeviceChecks extends Phone {
     poster();
     providerColumns();
     outputDevices();
+    ended();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}

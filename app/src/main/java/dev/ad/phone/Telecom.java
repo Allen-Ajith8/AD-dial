@@ -12,6 +12,27 @@ import java.util.stream.Collectors;
 public class Telecom extends InCallService {
  static Telecom instance;
  Call primary;
+ final Map<Call,Long> connected=new IdentityHashMap<>();
+ static long elapsedAtConnect(long wallNow,long elapsedNow,long connectedAt){
+  return elapsedNow-(connectedAt<=0?0:Math.max(0,wallNow-connectedAt));
+ }
+ void rememberConnection(Call c){
+  if(connected.containsKey(c))return;
+  int status=state(c);
+  long start=c.getDetails().getConnectTimeMillis();
+  if(status==Call.STATE_ACTIVE||status==Call.STATE_HOLDING||start>0)
+   connected.put(c,elapsedAtConnect(System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime(),start));
+ }
+ void showEnd(Call previous,NotificationManager nm){
+  long now=android.os.SystemClock.elapsedRealtime();
+  String duration=CallAlerts.talkTime(now-connected.getOrDefault(previous,now));
+  var screen=Phone.visible;
+  if(screen!=null&&screen.ui.active&&!screen.isFinishing()&&!screen.isDestroyed()){
+   screen.callEnded(duration);
+  }else try{
+   nm.notify(CallAlerts.ENDED,CallAlerts.ended(this,duration));
+  }catch(SecurityException|IllegalArgumentException ignored){}
+ }
  Call silenced;
  String ringChannel;
  boolean alertAvailable;
@@ -136,6 +157,7 @@ public class Telecom extends InCallService {
   public void onChildrenChanged(Call c,List<Call> l){refresh();}
  };
  public void onCallAdded(Call c){
+  getSystemService(NotificationManager.class).cancel(CallAlerts.ENDED);
   getSystemService(NotificationManager.class).cancel(15);
   instance=this;
   if(live.isEmpty()&&getCallAudioState()!=null)muted=getCallAudioState().isMuted();
@@ -152,6 +174,7 @@ public class Telecom extends InCallService {
   lookupNumbers.remove(c);contactNames.remove(c);
   c.unregisterCallback(cb);
   refresh();
+  connected.remove(c);
  }
  public void onCallAudioStateChanged(CallAudioState a){
   if(a!=null)muted=a.isMuted();
@@ -307,6 +330,8 @@ public class Telecom extends InCallService {
    handler.removeCallbacks(holdTimeout);changing=null;
   }
   var nm=getSystemService(NotificationManager.class);
+  for(Call c:live)rememberConnection(c);
+  Call previous=primary;
   int i=Integer.parseInt(Core.run(2,live.stream().map(c->c.getParent()==null?""+state(c):"7").collect(Collectors.joining(","))));
   Call next=i<0?null:live.get(i);
   if(next!=primary){
@@ -321,6 +346,7 @@ public class Telecom extends InCallService {
    alertAvailable=false;
    nm.cancel(CallAlerts.RINGING);
    nm.cancel(CallAlerts.ACTIVE);
+   if(previous!=null&&instance==this)showEnd(previous,nm);
   }else{
    boolean ring=state(primary)==Call.STATE_RINGING;
    lookupCaller(primary);

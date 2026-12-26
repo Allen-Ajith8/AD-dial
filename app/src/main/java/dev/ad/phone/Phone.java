@@ -24,6 +24,16 @@ public class Phone extends Activity {
  ActionSheet sheet;
  Call addingTo;
  long openedCallId;
+ boolean showingEnd;
+ final Runnable endTimeout=()->{showingEnd=false;if(!isFinishing()&&!isDestroyed())render();};
+ void callEnded(String duration){
+  finishAdd(false);
+  syncSheet(0,false);
+  showingEnd=true;
+  ui.showEnd(duration);
+  ui.root.removeCallbacks(endTimeout);
+  ui.root.postDelayed(endTimeout,CallAlerts.END_MS);
+ }
  final android.window.OnBackInvokedCallback cancelAdd=()->finishAdd(true);
  void beginAdd(Telecom service,Call selected){
   if(service!=Telecom.instance||service.primary!=selected||!service.canAdd())return;
@@ -91,6 +101,7 @@ public class Phone extends Activity {
   details.show();
  }
  protected void onDestroy(){
+  if(ui!=null)ui.root.removeCallbacks(endTimeout);
   if(tones!=null)tones.release();
   if(sheet!=null)sheet.dismiss();
   if(editing!=null)editing.dismiss();
@@ -220,6 +231,11 @@ public class Phone extends Activity {
  void render(){
   Telecom t=Telecom.instance;
   boolean active=t!=null&&t.primary!=null;
+  if(showingEnd){
+   if(!active)return;
+   ui.root.removeCallbacks(endTimeout);showingEnd=false;
+   ui.ringId=0;
+  }
   if(addingTo!=null&&(!active||t.primary!=addingTo||!t.canAdd()||getSystemService(KeyguardManager.class).isKeyguardLocked()))
    finishAdd(false);
   boolean ringing=active&&Telecom.state(t.primary)==Call.STATE_RINGING;
