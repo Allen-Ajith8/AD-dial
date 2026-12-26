@@ -13,6 +13,7 @@ import static android.Manifest.permission.*;
 
 public class Phone extends Activity {
  static Phone visible;
+ final EarGesture ear=new EarGesture(this);
  String data="",query="";
  String dataKey="";
  Ui ui;
@@ -205,7 +206,7 @@ public class Phone extends Activity {
   }
  }
  public void onResume(){super.onResume();visible=this;reload();if(settingsPage!=null&&settingsPage.isShowing())settingsPage.rebuild();}
- public void onPause(){if(visible==this)visible=null;super.onPause();}
+ public void onPause(){ear.stop();if(visible==this)visible=null;super.onPause();}
  void reload(){
   long token=Directory.generation.incrementAndGet();
   boolean p=granted(READ_CONTACTS),r=granted(READ_CALL_LOG);
@@ -311,6 +312,7 @@ public class Phone extends Activity {
   if(addingTo!=null&&(!active||t.primary!=addingTo||!t.canAdd()||getSystemService(KeyguardManager.class).isKeyguardLocked()))
    finishAdd(false);
   boolean ringing=active&&Telecom.state(t.primary)==Call.STATE_RINGING;
+  ear.update(t);
   var nm=getSystemService(NotificationManager.class);
   boolean inCall=active&&addingTo==null;
   syncSheet(active?t.id:0,ringing);

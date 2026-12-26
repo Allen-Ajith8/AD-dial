@@ -187,7 +187,9 @@ final class SettingsPage extends Dialog {
    hint("Tap Message on an incoming call to open a draft. You choose when to send.");
    var power=group("SYSTEM");
    link(power,"Power Button & Accessibility",()->system(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-   hint("Look for Power button ends call in Accessibility. Lift to ear depends on your phone’s gesture settings.");
+   hint("Look for Power button ends call in Accessibility.");
+   toggle(power,"Lift to ear to answer","lift");
+   hint("On the full incoming screen, lift the phone upright and bring it to your ear. Requires motion and proximity sensors. Skips calls with external audio connected.");
    return;
   }
   if(screen.equals("Block & Filter")){
