@@ -146,6 +146,7 @@ final class ActionSheet extends Dialog {
   closing = true;
   Motion.alphaSpring(scrim).to(0f, 440f, 0.95f);
   Motion.exitSheet(sheet, u.dp(180), () -> {
+   if (!isShowing()) return;
    super.dismiss();
    if (after != null) after.run();
   });

@@ -62,6 +62,20 @@ public class DeviceChecks extends Phone {
   check(ids.equals(List.of("1","2,3","4","5")),"grouped delete IDs");
   Log.i(TAG,"PASS Recents delete IDs keep service codes and private callers separate");
  }
+ void incoming(){
+  var share=new ActionSheet(this,"Share",null,List.of(ActionSheet.Option.of("Text",()->{})));
+  showSheet(share);
+  syncSheet(0,false);
+  check(share.isShowing(),"sheet retained on normal render");
+  syncSheet(17,true);
+  check(!share.isShowing()&&sheet==null,"incoming sheet dismissed");
+  var audio=new ActionSheet(this,"Audio",null,List.of());
+  showSheet(audio);
+  sheetCallId=17;
+  syncSheet(18,false);
+  check(!audio.isShowing(),"old call sheet dismissed");
+  Log.i(TAG,"PASS incoming and changed call clear stale action sheets");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -74,6 +88,7 @@ public class DeviceChecks extends Phone {
     contacts();
     animations();
     recents();
+    incoming();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}

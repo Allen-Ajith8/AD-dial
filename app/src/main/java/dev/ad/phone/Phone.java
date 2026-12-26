@@ -21,8 +21,18 @@ public class Phone extends Activity {
  ContactDetails details;
  ContactEdit editing;
  ActionSheet sheet;
+ long sheetCallId;
  String pendingDeleteIds;
+ void syncSheet(long currentCallId,boolean ringing){
+  if(sheet!=null&&(ringing||sheetCallId!=currentCallId)){
+   sheet.dismiss();
+   sheet=null;
+  }
+ }
  void showSheet(ActionSheet next){
+  Telecom t=Telecom.instance;
+  if(t!=null&&t.primary!=null&&Telecom.state(t.primary)==Call.STATE_RINGING)return;
+  sheetCallId=t!=null&&t.primary!=null?t.id:0;
   if(sheet!=null)sheet.dismiss();
   sheet=next;
   sheet.setOnDismissListener(d->{if(sheet==d)sheet=null;});
@@ -133,6 +143,7 @@ public class Phone extends Activity {
  void render(){
   Telecom t=Telecom.instance;
   boolean active=t!=null&&t.primary!=null;
+  syncSheet(active?t.id:0,active&&Telecom.state(t.primary)==Call.STATE_RINGING);
   if(active){
    if(editing!=null)editing.dismiss();
    editor.close();
