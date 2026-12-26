@@ -19,7 +19,7 @@ final class PosterEditor {
   close();key=id;name=title;
   int token=version;
   Posters.worker.execute(()->{
-   var photo=Posters.read(p,id);
+   var photo=Posters.edit(p,id);
    p.runOnUiThread(()->show(photo,false,token));
   });
  }

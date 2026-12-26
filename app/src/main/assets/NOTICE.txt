@@ -1,0 +1,5 @@
+Google MediaPipe Selfie Segmenter (float16, square), Apache License 2.0.
+https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite
+Modified for AD Phone by splitting the final transpose convolution and
+sigmoid from portrait.tflite into portrait-head.bin and Posters.java.
+See LICENSE-2.0.txt and tools/prepare_portrait.py.

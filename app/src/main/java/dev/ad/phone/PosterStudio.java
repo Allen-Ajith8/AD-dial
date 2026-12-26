@@ -75,6 +75,11 @@ final class PosterStudio extends Dialog {
     var depth=new Switch(p);depth.setText("Depth Effect   ");depth.setTextColor(Color.WHITE);
     depth.setChecked(art.depth);depth.setOnCheckedChangeListener((v,on)->{art.depth=on;art.invalidateSelf();});
     root.addView(depth,-2,u.dp(46));
+   }else{
+    var hint=new android.widget.TextView(p);
+    hint.setText("For depth, try a clear portrait with space above the head.");
+    hint.setTextColor(Color.WHITE);hint.setGravity(android.view.Gravity.CENTER);
+    root.addView(hint,-1,u.dp(46));
    }
   }
   var footer=new LinearLayout(p);footer.setGravity(Gravity.CENTER);
@@ -134,6 +139,7 @@ final class PosterStudio extends Dialog {
    try{
     if(photo==null)Posters.file(p,id).delete();
     else if(draft)Posters.save(p,id,photo);
+    else Posters.saveMask(p,id,photo.mask());
     PosterCrop.write(p,id,photo==null?null:photo.crop());
     var edit=p.getSharedPreferences("depth",0).edit();
     if(photo==null)edit.remove(id);else edit.putBoolean(id,depth);

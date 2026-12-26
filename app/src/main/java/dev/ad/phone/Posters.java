@@ -41,11 +41,30 @@ final class Posters {
   AtomicFile target=file(ctx,key);
   var bytes=new ByteArrayOutputStream();
   if(!photo.image.compress(Bitmap.CompressFormat.JPEG,92,bytes))throw new IOException();
+  write(target,bytes,photo.mask);
+ }
+ static Photo edit(Context ctx,String key){
+  Photo saved=read(ctx,key);
+  if(saved==null)return null;
+  try{return new Photo(saved.image,segment(ctx,saved.image),saved.crop);}
+  catch(IOException|RuntimeException|LinkageError unavailable){return saved;}
+ }
+ static void saveMask(Context ctx,String key,Bitmap mask)throws IOException{
+  AtomicFile target=file(ctx,key);
+  var bytes=new ByteArrayOutputStream();
+  try(var in=new DataInputStream(target.openRead())){
+   int size=in.readInt();
+   if(size<=0||size>16000000)throw new IOException();
+   byte[] data=new byte[size];in.readFully(data);bytes.write(data);
+  }
+  write(target,bytes,mask);
+ }
+ static void write(AtomicFile target,ByteArrayOutputStream bytes,Bitmap mask)throws IOException{
   FileOutputStream stream=target.startWrite();
   try{
    var out=new DataOutputStream(stream);
    out.writeInt(bytes.size());bytes.writeTo(out);
-   if(photo.mask!=null&&!photo.mask.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException();
+   if(mask!=null&&!mask.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException();
    out.flush();target.finishWrite(stream);
   }catch(IOException|RuntimeException e){target.failWrite(stream);throw e;}
  }
@@ -69,20 +88,33 @@ final class Posters {
   int[] rgb=new int[pixels];
   Bitmap.createScaledBitmap(b,n,n,true).getPixels(rgb,0,n,0,0,n,n);
   var input=buffer(pixels*12);
-  for(int c:rgb)for(int shift=16;shift>=0;shift-=8)input.putFloat(((c>>shift)&255)/127.5f-1);
+  for(int c:rgb)for(int shift=16;shift>=0;shift-=8)input.putFloat(((c>>shift)&255)/255f);
   input.rewind();
-  var output=buffer(pixels*6*4);
+  var output=buffer(128*128*16*4);
   try(var engine=new Interpreter(model,new Interpreter.Options().setNumThreads(2))){
    engine.run(input,output);
   }
-  output.rewind();
-  // The six output logits start with background. Apply softmax before feathering.
-  for(int i=0;i<pixels;i++){
-   float bg=output.getFloat();double sum=0;
-   for(int k=1;k<6;k++)sum+=Math.exp(output.getFloat()-bg);
-   int alpha=(int)(255*Math.min(1,Math.max(0,(1-1/(1+sum)-.2)/.6)));
-   rgb[i]=Color.argb(alpha,255,255,255);
+  float[] weights=new float[65],features=new float[16];
+  try(var stream=ctx.getAssets().open("portrait-head.bin")){
+   ByteBuffer.wrap(stream.readAllBytes()).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(weights);
   }
+  output.rewind();
+  var map=output.asFloatBuffer();
+  // MediaPipe's final stride-2 transpose convolution has no overlapping tiles.
+  int foreground=0;
+  for(int y=0;y<128;y++)for(int x=0;x<128;x++){
+   map.get(features);
+   for(int k=0;k<4;k++){
+    float logit=weights[64];
+    for(int i=0;i<16;i++)logit+=features[i]*weights[k*16+i];
+    float prob=(float)(1/(1+Math.exp(-logit)));
+    float edge=Math.min(1,Math.max(0,(prob-.28f)/.44f));
+    int alpha=Math.round(255*edge*edge*(3-2*edge));
+    if(alpha>160)foreground++;
+    rgb[(y*2+k/2)*n+x*2+k%2]=Color.argb(alpha,255,255,255);
+   }
+  }
+  if(foreground<pixels/100||foreground>pixels*.98f)return null;
   return Bitmap.createBitmap(rgb,n,n,Bitmap.Config.ARGB_8888);
  }
 }

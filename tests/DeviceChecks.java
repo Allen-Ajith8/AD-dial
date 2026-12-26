@@ -207,6 +207,29 @@ public class DeviceChecks extends Phone {
   Log.i(TAG,"PASS separate ringtone keys, normalized numbers, default inheritance and reset");
  }
  void poster() throws Exception {
+  if(Arrays.asList(getAssets().list("")).contains("astronaut.png")){
+   try(var stream=getAssets().open("astronaut.png")){
+    long start=android.os.SystemClock.elapsedRealtime();
+    var maskAI=Posters.segment(this,android.graphics.BitmapFactory.decodeStream(stream));
+    int head=android.graphics.Color.alpha(maskAI.getPixel(112,56));
+    int corner=android.graphics.Color.alpha(maskAI.getPixel(240,20));
+    Log.i(TAG,"Portrait head="+head+" background="+corner+" timeMs="+(android.os.SystemClock.elapsedRealtime()-start));
+    check(head>180&&corner<80,"person segmentation");
+    var portrait=new PosterArt("Alexander",true);
+    var black=android.graphics.Bitmap.createBitmap(256,256,android.graphics.Bitmap.Config.ARGB_8888);
+    black.eraseColor(android.graphics.Color.BLACK);
+    var frame=android.graphics.Bitmap.createBitmap(300,620,android.graphics.Bitmap.Config.ARGB_8888);
+    portrait.setBounds(0,0,300,620);
+    portrait.update(new Posters.Photo(black,maskAI));
+    portrait.draw(new android.graphics.Canvas(frame));
+    int visible=0,hidden=0;
+    for(int y=0;y<220;y++)for(int x=0;x<300;x++)if((frame.getPixel(x,y)&255)>180)visible++;
+    portrait.depth=false;
+    portrait.draw(new android.graphics.Canvas(frame));
+    for(int y=0;y<220;y++)for(int x=0;x<300;x++)if((frame.getPixel(x,y)&255)>180)hidden++;
+    check(visible>300&&hidden-visible>50,"portrait overlaps a readable caller name");
+   }
+  }
   var b=android.graphics.Bitmap.createBitmap(320,480,android.graphics.Bitmap.Config.ARGB_8888);
   var mask=android.graphics.Bitmap.createBitmap(32,32,android.graphics.Bitmap.Config.ARGB_8888);
   var photo=new Posters.Photo(b,mask);
@@ -233,6 +256,7 @@ public class DeviceChecks extends Phone {
   studio.art.setBounds(0,0,200,420);
   studio.art.draw(new android.graphics.Canvas(android.graphics.Bitmap.createBitmap(200,420,android.graphics.Bitmap.Config.ARGB_8888)));
   Posters.save(this,"sample",photo);
+  Posters.saveMask(this,"sample",mask);
   PosterCrop.write(this,"sample",crop);
   var loaded=Posters.read(this,"sample");
   check(loaded.crop().equals(crop)&&loaded.image().getWidth()==320&&loaded.mask()!=null,"frame and depth persistence");
