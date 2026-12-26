@@ -66,21 +66,10 @@ final class PosterArt extends Drawable {
      if(rows==4){crown=(float)(j-3)/mh;break;}
     }
    }
-   if(photo.crop()==null&&mask!=null){
-    if(crown<1)y=Math.min(.21f*h,Math.max(y,.208f*h-crown*dh));
-    if(y>0){
-     var shader=new BitmapShader(image,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
-     Matrix transform=new Matrix();transform.setScale(scale,scale);transform.postTranslate(x,y);
-     shader.setLocalMatrix(transform);paint.setShader(shader);c.drawRect(0,0,w,y+1,paint);paint.setShader(null);
-     long red=0,green=0,blue=0;
-     for(int i=0;i<64;i++){
-      int pixel=image.getPixel(image.getWidth()*i/64,0);
-      red+=Color.red(pixel);green+=Color.green(pixel);blue+=Color.blue(pixel);
-     }
-     int tint=Color.rgb((int)(red/64),(int)(green/64),(int)(blue/64));
-     paint.setShader(new LinearGradient(0,y*.1f,0,y,new int[]{tint,tint,tint&0xffffff},new float[]{0,.33f,1},Shader.TileMode.CLAMP));
-     c.drawRect(0,0,w,y,paint);paint.setShader(null);
-    }
+   if(photo.crop()==null&&mask!=null&&crown<1){
+    y=Math.max(h-dh,Math.min(0f,.208f*h-crown*dh));
+   }else{
+    y=Math.max(h-dh,Math.min(0f,y));
    }
    dst.set(x,y,x+dw,y+dh);
    c.drawBitmap(image,null,dst,paint);
