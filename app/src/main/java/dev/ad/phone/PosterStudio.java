@@ -80,9 +80,13 @@ final class PosterStudio extends Dialog {
    textPanel.setVisibility(View.GONE);
 
    var zoom=new LinearLayout(p);zoom.setGravity(Gravity.CENTER_VERTICAL);
-   zoom.addView(amount,u.dp(52),-2);
+   zoom.addView(amount,u.dp(44),-2);
+   zoom.addView(stepButton("−",()->move(Math.max(1f,crop().zoom()-0.1f)/crop().zoom(),preview.getWidth()/2f,preview.getHeight()/2f,0,0)),u.dp(30),u.dp(30));
    zoom.addView(slider,new LinearLayout.LayoutParams(0,u.dp(44),1));
-   zoom.addView(button("Reset",0x25ffffff,()->apply(null)),u.dp(66),u.dp(36));
+   zoom.addView(stepButton("+",()->move(Math.min(5f,crop().zoom()+0.1f)/crop().zoom(),preview.getWidth()/2f,preview.getHeight()/2f,0,0)),u.dp(30),u.dp(30));
+   var zr=button("Reset",0x25ffffff,()->apply(null));zr.setTextSize(13);
+   var zrlp=new LinearLayout.LayoutParams(u.dp(56),u.dp(34));zrlp.leftMargin=u.dp(6);
+   zoom.addView(zr,zrlp);
    photoPanel.addView(zoom,-1,u.dp(46));
    slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
     public void onProgressChanged(SeekBar s,int progress,boolean user){
@@ -107,8 +111,20 @@ final class PosterStudio extends Dialog {
     var cutLabel=u.label("Depth",14,0xffbfbfc8);
     var cutSlider=new SeekBar(p);cutSlider.setMax(70);
     cutSlider.setProgress(Math.round((art.depthCut-0.15f)*100f));
-    cutRow.addView(cutLabel,u.dp(50),-2);
+    cutRow.addView(cutLabel,u.dp(46),-2);
+    cutRow.addView(stepButton("−",()->{
+     art.depthCut=Math.max(0.15f,art.depthCut-0.01f);
+     art.depthMode=Posters.MODE_MANUAL;
+     cutSlider.setProgress(Math.round((art.depthCut-0.15f)*100f));
+     art.invalidateSelf();
+    }),u.dp(30),u.dp(30));
     cutRow.addView(cutSlider,new LinearLayout.LayoutParams(0,u.dp(40),1));
+    cutRow.addView(stepButton("+",()->{
+     art.depthCut=Math.min(0.85f,art.depthCut+0.01f);
+     art.depthMode=Posters.MODE_MANUAL;
+     cutSlider.setProgress(Math.round((art.depthCut-0.15f)*100f));
+     art.invalidateSelf();
+    }),u.dp(30),u.dp(30));
     Runnable syncMode=()->{
      boolean showModes=art.depth&&photo.hasDepth();
      modeRow.setVisibility(showModes?View.VISIBLE:View.GONE);
@@ -172,9 +188,10 @@ final class PosterStudio extends Dialog {
     public void onStopTrackingTouch(SeekBar s){}
    });
    syncPos.run();
-   textPanel.addView(controlRow("Position",posVal,posSlider,()->{
-    art.textPos=Posters.DEFAULT_TEXT_POS;syncPos.run();art.invalidateSelf();
-   }),-1,u.dp(46));
+   textPanel.addView(controlRow("Position",posVal,posSlider,
+    ()->{art.textPos=Math.max(-0.12f,art.textPos-0.01f);syncPos.run();art.invalidateSelf();},
+    ()->{art.textPos=Math.min(0.24f,art.textPos+0.01f);syncPos.run();art.invalidateSelf();},
+    ()->{art.textPos=Posters.DEFAULT_TEXT_POS;syncPos.run();art.invalidateSelf();}),-1,u.dp(46));
 
    var sizeSlider=new SeekBar(p);sizeSlider.setMax(85);
    var sizeVal=u.label("",13,Color.WHITE);
@@ -191,9 +208,10 @@ final class PosterStudio extends Dialog {
     public void onStopTrackingTouch(SeekBar s){}
    });
    syncSize.run();
-   textPanel.addView(controlRow("Size",sizeVal,sizeSlider,()->{
-    art.textSize=Posters.DEFAULT_TEXT_SIZE;syncSize.run();art.invalidateSelf();
-   }),-1,u.dp(46));
+   textPanel.addView(controlRow("Size",sizeVal,sizeSlider,
+    ()->{art.textSize=Math.max(0.60f,art.textSize-0.05f);syncSize.run();art.invalidateSelf();},
+    ()->{art.textSize=Math.min(1.45f,art.textSize+0.05f);syncSize.run();art.invalidateSelf();},
+    ()->{art.textSize=Posters.DEFAULT_TEXT_SIZE;syncSize.run();art.invalidateSelf();}),-1,u.dp(46));
 
    var spaceSlider=new SeekBar(p);spaceSlider.setMax(56);
    var spaceVal=u.label("",13,Color.WHITE);
@@ -210,9 +228,10 @@ final class PosterStudio extends Dialog {
     public void onStopTrackingTouch(SeekBar s){}
    });
    syncSpace.run();
-   textPanel.addView(controlRow("Spacing",spaceVal,spaceSlider,()->{
-    art.textSpacing=Posters.DEFAULT_TEXT_SPACING;syncSpace.run();art.invalidateSelf();
-   }),-1,u.dp(46));
+   textPanel.addView(controlRow("Spacing",spaceVal,spaceSlider,
+    ()->{art.textSpacing=Math.max(-0.10f,art.textSpacing-0.005f);syncSpace.run();art.invalidateSelf();},
+    ()->{art.textSpacing=Math.min(0.18f,art.textSpacing+0.005f);syncSpace.run();art.invalidateSelf();},
+    ()->{art.textSpacing=Posters.DEFAULT_TEXT_SPACING;syncSpace.run();art.invalidateSelf();}),-1,u.dp(46));
 
    Runnable[] showTab=new Runnable[2];
    showTab[0]=()->{
@@ -244,14 +263,27 @@ final class PosterStudio extends Dialog {
   root.addView(footer,-1,u.dp(58));
   setContentView(root);
  }
- LinearLayout controlRow(String name,TextView value,SeekBar bar,Runnable onReset){
+ TextView stepButton(String symbol,Runnable action){
+  var b=u.label(symbol,18,Color.WHITE);
+  b.setBackground(u.rounded(0x28ffffff,15));
+  Motion.attachPress(b,.88f,.75f);
+  b.setOnClickListener(v->action.run());
+  return b;
+ }
+ LinearLayout controlRow(String name,TextView value,SeekBar bar,Runnable onMinus,Runnable onPlus,Runnable onReset){
   var row=new LinearLayout(p);row.setGravity(Gravity.CENTER_VERTICAL);
-  var lbl=u.label(name,13,0xffbfbfc8);lbl.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-  row.addView(lbl,u.dp(58),-2);
+  var lbl=u.label(name,12,0xffbfbfc8);lbl.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+  row.addView(lbl,u.dp(48),-2);
   value.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
-  row.addView(value,u.dp(46),-2);
+  value.setTextSize(12);
+  row.addView(value,u.dp(42),-2);
+  var mlp=new LinearLayout.LayoutParams(u.dp(30),u.dp(30));mlp.leftMargin=u.dp(4);
+  row.addView(stepButton("−",onMinus),mlp);
   row.addView(bar,new LinearLayout.LayoutParams(0,u.dp(42),1));
-  row.addView(button("Reset",0x25ffffff,onReset),u.dp(66),u.dp(34));
+  row.addView(stepButton("+",onPlus),u.dp(30),u.dp(30));
+  var r=button("Reset",0x25ffffff,onReset);r.setTextSize(13);
+  var rlp=new LinearLayout.LayoutParams(u.dp(56),u.dp(32));rlp.leftMargin=u.dp(6);
+  row.addView(r,rlp);
   return row;
  }
  TextView button(String text,int tint,Runnable action){
