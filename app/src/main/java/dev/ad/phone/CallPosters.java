@@ -8,8 +8,10 @@ import java.util.concurrent.*;
 
 // A contact card, call placement and Telecom callbacks can all request the same photo.
 final class CallPosters {
- record Result(Posters.Photo photo,boolean depth,int mode,float cut){
-  Result(Posters.Photo photo,boolean depth){this(photo,depth,Posters.MODE_AUTO,Posters.DEFAULT_CUT);}
+ record Result(Posters.Photo photo,boolean depth,int mode,float cut,float textPos,float textSize,float textSpacing){
+  Result(Posters.Photo photo,boolean depth){
+   this(photo,depth,Posters.MODE_AUTO,Posters.DEFAULT_CUT,Posters.DEFAULT_TEXT_POS,Posters.DEFAULT_TEXT_SIZE,Posters.DEFAULT_TEXT_SPACING);
+  }
  }
  record Entry(long time,CompletableFuture<Result> result){}
  private static final ExecutorService loader=Executors.newFixedThreadPool(2);
@@ -26,7 +28,10 @@ final class CallPosters {
   boolean enabled=photo!=null&&prefs.getBoolean(id,true);
   int mode=prefs.getInt("mode:"+id,prefs.getBoolean("manual:"+id,false)?Posters.MODE_MANUAL:Posters.MODE_AUTO);
   float cut=prefs.getFloat("cut:"+id,Posters.DEFAULT_CUT);
-  return new Result(photo,enabled,mode,cut);
+  float textPos=prefs.getFloat("textPos:"+id,Posters.DEFAULT_TEXT_POS);
+  float textSize=prefs.getFloat("textSize:"+id,Posters.DEFAULT_TEXT_SIZE);
+  float textSpacing=prefs.getFloat("textSpacing:"+id,Posters.DEFAULT_TEXT_SPACING);
+  return new Result(photo,enabled,mode,cut,textPos,textSize,textSpacing);
  }
  static synchronized CompletableFuture<Result> request(Context context,String number){
   String key=key(number);

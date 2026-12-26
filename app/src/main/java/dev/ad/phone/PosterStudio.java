@@ -39,6 +39,9 @@ final class PosterStudio extends Dialog {
   art.depth=fresh||prefs.getBoolean(id,true);
   art.depthMode=fresh?Posters.MODE_AUTO:prefs.getInt("mode:"+id,prefs.getBoolean("manual:"+id,false)?Posters.MODE_MANUAL:Posters.MODE_AUTO);
   art.depthCut=fresh?Posters.DEFAULT_CUT:prefs.getFloat("cut:"+id,Posters.DEFAULT_CUT);
+  art.textPos=fresh?Posters.DEFAULT_TEXT_POS:prefs.getFloat("textPos:"+id,Posters.DEFAULT_TEXT_POS);
+  art.textSize=fresh?Posters.DEFAULT_TEXT_SIZE:prefs.getFloat("textSize:"+id,Posters.DEFAULT_TEXT_SIZE);
+  art.textSpacing=fresh?Posters.DEFAULT_TEXT_SPACING:prefs.getFloat("textSpacing:"+id,Posters.DEFAULT_TEXT_SPACING);
   preview=new View(p);
   preview.setBackground(art);
   preview.setOutlineProvider(new ViewOutlineProvider(){
@@ -60,12 +63,27 @@ final class PosterStudio extends Dialog {
   if(photo!=null){
    preview.setContentDescription("Drag or pinch to frame photo");
    gestures();
-   root.addView(u.label("Pinch to zoom · Drag to move",14,0xffbfbfc8),-1,u.dp(26));
+   root.addView(u.label("Pinch to zoom · Drag to move",14,0xffbfbfc8),-1,u.dp(24));
+
+   var tabRow=new LinearLayout(p);tabRow.setOrientation(LinearLayout.HORIZONTAL);
+   tabRow.setGravity(Gravity.CENTER);tabRow.setBackground(u.rounded(0x22ffffff,18));
+   tabRow.setPadding(u.dp(3),u.dp(3),u.dp(3),u.dp(3));
+   var photoTab=u.label("Photo",14,Color.WHITE);
+   var textTab=u.label("Text",14,Color.WHITE);
+   tabRow.addView(photoTab,new LinearLayout.LayoutParams(u.dp(86),u.dp(32)));
+   tabRow.addView(textTab,new LinearLayout.LayoutParams(u.dp(86),u.dp(32)));
+   var tlp=new LinearLayout.LayoutParams(-2,-2);tlp.topMargin=u.dp(2);tlp.bottomMargin=u.dp(4);
+   root.addView(tabRow,tlp);
+
+   var photoPanel=new LinearLayout(p);photoPanel.setOrientation(LinearLayout.VERTICAL);
+   var textPanel=new LinearLayout(p);textPanel.setOrientation(LinearLayout.VERTICAL);
+   textPanel.setVisibility(View.GONE);
+
    var zoom=new LinearLayout(p);zoom.setGravity(Gravity.CENTER_VERTICAL);
    zoom.addView(amount,u.dp(52),-2);
-   zoom.addView(slider,new LinearLayout.LayoutParams(0,u.dp(48),1));
-   zoom.addView(button("Reset",0x25ffffff,()->apply(null)),u.dp(70),u.dp(40));
-   root.addView(zoom,-1,u.dp(52));
+   zoom.addView(slider,new LinearLayout.LayoutParams(0,u.dp(44),1));
+   zoom.addView(button("Reset",0x25ffffff,()->apply(null)),u.dp(66),u.dp(36));
+   photoPanel.addView(zoom,-1,u.dp(46));
    slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
     public void onProgressChanged(SeekBar s,int progress,boolean user){
      if(user)move((1+progress/100f)/crop().zoom(),preview.getWidth()/2f,preview.getHeight()/2f,0,0);
@@ -125,18 +143,92 @@ final class PosterStudio extends Dialog {
     depth.setOnCheckedChangeListener((v,on)->{
      art.depth=on;syncMode.run();art.invalidateSelf();
     });
-    depthControls.addView(depth,-2,u.dp(42));
+    depthControls.addView(depth,-2,u.dp(40));
     var mlp=new LinearLayout.LayoutParams(-2,-2);mlp.topMargin=u.dp(2);
     depthControls.addView(modeRow,mlp);
-    depthControls.addView(cutRow,new LinearLayout.LayoutParams(-1,u.dp(42)));
+    depthControls.addView(cutRow,new LinearLayout.LayoutParams(-1,u.dp(40)));
     syncMode.run();
-    root.addView(depthControls,-1,-2);
+    photoPanel.addView(depthControls,-1,-2);
    }else{
     var hint=new android.widget.TextView(p);
     hint.setText("For depth, try a clear portrait with space above the head.");
     hint.setTextColor(Color.WHITE);hint.setGravity(android.view.Gravity.CENTER);
-    root.addView(hint,-1,u.dp(46));
+    photoPanel.addView(hint,-1,u.dp(46));
    }
+
+   // Text controls: Position, Font Size, Letter Spacing — each with its own individual Reset button.
+   var posSlider=new SeekBar(p);posSlider.setMax(36);
+   var posVal=u.label("",13,Color.WHITE);
+   Runnable syncPos=()->{
+    int prog=Math.round((art.textPos+0.12f)*100f);
+    posSlider.setProgress(Math.max(0,Math.min(36,prog)));
+    posVal.setText(String.format(java.util.Locale.getDefault(),"%+d%%",Math.round(art.textPos*100f)));
+   };
+   posSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+    public void onProgressChanged(SeekBar s,int progress,boolean user){
+     if(user){art.textPos=-0.12f+progress/100f;syncPos.run();art.invalidateSelf();}
+    }
+    public void onStartTrackingTouch(SeekBar s){}
+    public void onStopTrackingTouch(SeekBar s){}
+   });
+   syncPos.run();
+   textPanel.addView(controlRow("Position",posVal,posSlider,()->{
+    art.textPos=Posters.DEFAULT_TEXT_POS;syncPos.run();art.invalidateSelf();
+   }),-1,u.dp(46));
+
+   var sizeSlider=new SeekBar(p);sizeSlider.setMax(85);
+   var sizeVal=u.label("",13,Color.WHITE);
+   Runnable syncSize=()->{
+    int prog=Math.round((art.textSize-0.60f)*100f);
+    sizeSlider.setProgress(Math.max(0,Math.min(85,prog)));
+    sizeVal.setText(String.format(java.util.Locale.getDefault(),"%.2f×",art.textSize));
+   };
+   sizeSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+    public void onProgressChanged(SeekBar s,int progress,boolean user){
+     if(user){art.textSize=0.60f+progress/100f;syncSize.run();art.invalidateSelf();}
+    }
+    public void onStartTrackingTouch(SeekBar s){}
+    public void onStopTrackingTouch(SeekBar s){}
+   });
+   syncSize.run();
+   textPanel.addView(controlRow("Size",sizeVal,sizeSlider,()->{
+    art.textSize=Posters.DEFAULT_TEXT_SIZE;syncSize.run();art.invalidateSelf();
+   }),-1,u.dp(46));
+
+   var spaceSlider=new SeekBar(p);spaceSlider.setMax(56);
+   var spaceVal=u.label("",13,Color.WHITE);
+   Runnable syncSpace=()->{
+    int prog=Math.round((art.textSpacing+0.10f)/0.005f);
+    spaceSlider.setProgress(Math.max(0,Math.min(56,prog)));
+    spaceVal.setText(String.format(java.util.Locale.getDefault(),"%+.2f",art.textSpacing));
+   };
+   spaceSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+    public void onProgressChanged(SeekBar s,int progress,boolean user){
+     if(user){art.textSpacing=-0.10f+progress*0.005f;syncSpace.run();art.invalidateSelf();}
+    }
+    public void onStartTrackingTouch(SeekBar s){}
+    public void onStopTrackingTouch(SeekBar s){}
+   });
+   syncSpace.run();
+   textPanel.addView(controlRow("Spacing",spaceVal,spaceSlider,()->{
+    art.textSpacing=Posters.DEFAULT_TEXT_SPACING;syncSpace.run();art.invalidateSelf();
+   }),-1,u.dp(46));
+
+   Runnable[] showTab=new Runnable[2];
+   showTab[0]=()->{
+    photoTab.setBackground(u.rounded(0xff007aff,15));textTab.setBackground(null);
+    photoPanel.setVisibility(View.VISIBLE);textPanel.setVisibility(View.GONE);
+   };
+   showTab[1]=()->{
+    textTab.setBackground(u.rounded(0xff007aff,15));photoTab.setBackground(null);
+    textPanel.setVisibility(View.VISIBLE);photoPanel.setVisibility(View.GONE);
+   };
+   photoTab.setOnClickListener(v->showTab[0].run());
+   textTab.setOnClickListener(v->showTab[1].run());
+   showTab[0].run();
+
+   root.addView(photoPanel,-1,-2);
+   root.addView(textPanel,-1,-2);
   }
   var footer=new LinearLayout(p);footer.setGravity(Gravity.CENTER);
   footer.addView(button(photo==null?"Choose Photo":"Change Photo",0x32ffffff,this::choose),u.dp(154),u.dp(48));
@@ -151,6 +243,16 @@ final class PosterStudio extends Dialog {
   }
   root.addView(footer,-1,u.dp(58));
   setContentView(root);
+ }
+ LinearLayout controlRow(String name,TextView value,SeekBar bar,Runnable onReset){
+  var row=new LinearLayout(p);row.setGravity(Gravity.CENTER_VERTICAL);
+  var lbl=u.label(name,13,0xffbfbfc8);lbl.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+  row.addView(lbl,u.dp(58),-2);
+  value.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+  row.addView(value,u.dp(46),-2);
+  row.addView(bar,new LinearLayout.LayoutParams(0,u.dp(42),1));
+  row.addView(button("Reset",0x25ffffff,onReset),u.dp(66),u.dp(34));
+  return row;
  }
  TextView button(String text,int tint,Runnable action){
   var button=u.label(text,16,Color.WHITE);
@@ -194,6 +296,9 @@ final class PosterStudio extends Dialog {
   boolean depth=art.depth;
   int mode=art.depthMode;
   float cut=art.depthCut;
+  float textPos=art.textPos;
+  float textSize=art.textSize;
+  float textSpacing=art.textSpacing;
   dismiss();
   Posters.worker.execute(()->{
    try{
@@ -202,8 +307,13 @@ final class PosterStudio extends Dialog {
     else Posters.saveMasks(p,id,photo.mask(),photo.depth());
     PosterCrop.write(p,id,photo==null?null:photo.crop());
     var edit=p.getSharedPreferences("depth",0).edit();
-    if(photo==null)edit.remove(id).remove("mode:"+id).remove("manual:"+id).remove("cut:"+id).remove("isDepth:"+id);
-    else edit.putBoolean(id,depth).putInt("mode:"+id,mode).putFloat("cut:"+id,cut);
+    if(photo==null){
+     edit.remove(id).remove("mode:"+id).remove("manual:"+id).remove("cut:"+id).remove("isDepth:"+id)
+      .remove("textPos:"+id).remove("textSize:"+id).remove("textSpacing:"+id);
+    }else{
+     edit.putBoolean(id,depth).putInt("mode:"+id,mode).putFloat("cut:"+id,cut)
+      .putFloat("textPos:"+id,textPos).putFloat("textSize:"+id,textSize).putFloat("textSpacing:"+id,textSpacing);
+    }
     edit.apply();
     CallPosters.clear();
     p.runOnUiThread(()->{

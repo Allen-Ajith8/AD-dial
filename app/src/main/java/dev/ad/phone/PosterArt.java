@@ -16,11 +16,17 @@ final class PosterArt extends Drawable {
   depth=result.depth();
   depthMode=result.mode();
   depthCut=result.cut();
+  textPos=result.textPos();
+  textSize=result.textSize();
+  textSpacing=result.textSpacing();
   update(result.photo());
  }
  boolean depth=true;
  int depthMode=Posters.MODE_AUTO;
  float depthCut=Posters.DEFAULT_CUT;
+ float textPos=Posters.DEFAULT_TEXT_POS;
+ float textSize=Posters.DEFAULT_TEXT_SIZE;
+ float textSpacing=Posters.DEFAULT_TEXT_SPACING;
  Bitmap cachedSourceMatte,cachedSourceDepth,cachedMask;
  float cachedAutoCut=Posters.DEFAULT_CUT;
  int cachedMode=-1;
@@ -120,13 +126,15 @@ final class PosterArt extends Drawable {
   if(!showTitle&&ended==null)return;
   title.setTextAlign(Paint.Align.CENTER);title.setColor(Color.WHITE);
   title.setTypeface(Typeface.create(Typeface.SANS_SERIF,650,false));
-  title.setLetterSpacing(-.035f);
-  float size=Math.min(w*.164f,h*.094f);title.setTextSize(size);
-  size*=Math.max(.56f,Math.min(1f,.9f*w/Math.max(1,title.measureText(name))));
-  title.setTextSize(size);title.setLetterSpacing(-.035f);
-  String label=TextUtils.ellipsize(name,title,w*.92f,TextUtils.TruncateAt.END).toString();
-  float baseline=.22f*h;
-  if(crown<1)baseline=Math.max(.19f*h,Math.min(.36f*h,dst.top+crown*dst.height()+size*.30f));
+  title.setLetterSpacing(textSpacing);
+  float baseSize=Math.min(w*.164f,h*.094f);title.setTextSize(baseSize);
+  baseSize*=Math.max(.56f,Math.min(1f,.9f*w/Math.max(1,title.measureText(name))));
+  float size=Math.max(h*.032f,Math.min(h*.16f,baseSize*textSize));
+  title.setTextSize(size);title.setLetterSpacing(textSpacing);
+  String label=TextUtils.ellipsize(name,title,w*.94f,TextUtils.TruncateAt.END).toString();
+  float baseline=.21f*h;
+  if(crown<1)baseline=Math.max(.155f*h,Math.min(.35f*h,dst.top+crown*dst.height()+size*.12f));
+  baseline=Math.max(.12f*h,Math.min(.55f*h,baseline+textPos*h));
   title.setShadowLayer(w*.022f,0,w*.004f,photo==null?0x22000000:0x65000000);
   // Layer 2: full caller name text on top of Layer 3 (original background photo + scrim).
   c.drawText(label,w*.5f,baseline,title);
@@ -141,7 +149,9 @@ final class PosterArt extends Drawable {
   }
   if(incoming||ended!=null){
    title.setTypeface(Typeface.DEFAULT);title.setLetterSpacing(0);title.setTextSize(Math.min(w*.048f,h*.03f));
-   title.setColor(0xeaffffff);c.drawText(ended!=null?ended:"Incoming call",w*.5f,baseline-size*.86f-h*.012f,title);
+   title.setColor(0xeaffffff);
+   float subY=Math.max(.075f*h,baseline-size*.82f-h*.014f);
+   c.drawText(ended!=null?ended:"Incoming call",w*.5f,subY,title);
   }
  }
  void glow(Canvas c,float w,float h,float x,float y,float r,int color){

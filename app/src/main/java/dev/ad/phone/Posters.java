@@ -20,6 +20,9 @@ final class Posters {
  static final int MODE_AUTO=0, MODE_MATTE=1, MODE_DEPTH=2, MODE_MANUAL=3;
  static final float DEFAULT_CUT=0.55f;
  static final float DEFAULT_SOFT=0.045f;
+ static final float DEFAULT_TEXT_POS=0f;
+ static final float DEFAULT_TEXT_SIZE=1.0f;
+ static final float DEFAULT_TEXT_SPACING=-0.035f;
 
  record Photo(Bitmap image,Bitmap mask,Bitmap depth,PosterCrop crop){
   Photo(Bitmap image,Bitmap mask){this(image,mask,null,null);}
