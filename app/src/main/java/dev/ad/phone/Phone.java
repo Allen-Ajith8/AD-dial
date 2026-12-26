@@ -240,9 +240,7 @@ public class Phone extends Activity {
    finishAdd(false);
   boolean ringing=active&&Telecom.state(t.primary)==Call.STATE_RINGING;
   var nm=getSystemService(NotificationManager.class);
-  boolean compact=ringing&&!ui.active&&openedCallId!=t.id&&Build.VERSION.SDK_INT>=36&&
-    !getSystemService(KeyguardManager.class).isKeyguardLocked()&&nm.canPostPromotedNotifications()&&t.alertAvailable;
-  boolean inCall=active&&addingTo==null&&!compact;
+  boolean inCall=active&&addingTo==null;
   syncSheet(active?t.id:0,ringing);
   if(inCall){
    if(editing!=null)editing.dismiss();
@@ -253,7 +251,7 @@ public class Phone extends Activity {
   if(!active&&getSystemService(KeyguardManager.class).isKeyguardLocked()){finish();return;}
   String flags=(role()?"d":"")+(CallAlerts.enabled(nm)?"n":"")+(nm.canUseFullScreenIntent()?"f":"")+
     (granted(READ_CONTACTS)?"p":"")+(granted(READ_CALL_LOG)?"r":"");
-  ui.show(Core.run(1,inCall?t.snapshot():"idle\t\t"+flags+(compact?"I":addingTo==null?"":"a")+"\n"+data));
+  ui.show(Core.run(1,inCall?t.snapshot():"idle\t\t"+flags+(addingTo==null?"":"a")+"\n"+data));
  }
  void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  boolean emergency(String number){

@@ -153,6 +153,11 @@ public class DeviceChecks extends Phone {
   Log.i(TAG,"PASS hold and resume capability gates");
  }
  void callWaiting(){
+  ui.show(Core.run(1,"Incoming call\tAlex\t\t"));
+  var slider=new ArrayList<android.view.View>();
+  ui.root.findViewsWithText(slider,"slide to answer",android.view.View.FIND_VIEWS_WITH_TEXT);
+  check(slider.size()==1,"single incoming call slider");
+  Log.i(TAG,"PASS incoming call slider on unlocked dialer");
   check(!Telecom.readyToAnswer(4,false)&&Telecom.readyToAnswer(3,false),"wait for hold");
   check(!Telecom.readyToAnswer(3,true)&&!Telecom.readyToAnswer(10,true)&&Telecom.readyToAnswer(7,true),"wait for disconnect");
   String view=Core.run(1,"Incoming call\tAlex\thold\tSam");

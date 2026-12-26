@@ -42,12 +42,6 @@ final class Incoming {
    actions.addView(item,new LinearLayout.LayoutParams(0,-2,1));
   }
   u.root.addView(actions,-1,-2);
-  boolean locked=p.getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
-  if(!locked && call!=null){
-   u.root.addView(u.controls("control\tDecline\treject|control\tAccept\tanswer"),-1,-2);
-   u.root.addView(new Space(p),-1,u.dp(26));
-   return;
-  }
   FrameLayout track=new FrameLayout(p);
   track.setBackground(u.glass(0x454c5570));
   var caption=u.label("slide to answer",19,Color.WHITE);
