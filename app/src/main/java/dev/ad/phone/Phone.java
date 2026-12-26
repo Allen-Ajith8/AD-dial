@@ -124,6 +124,14 @@ public class Phone extends Activity {
  }
  public void onNewIntent(Intent i){super.onNewIntent(i);receive(i);if(visible==this)reload();}
  void receive(Intent i){
+  if(CallAlerts.PICK_AUDIO.equals(i.getAction())){
+   long expectedId=i.getLongExtra("id",-1);
+   ui.root.post(()->{
+    Telecom t=Telecom.instance;
+    if(!isDestroyed()&&t!=null&&t.primary!=null&&t.id==expectedId&&Telecom.state(t.primary)!=Call.STATE_RINGING)
+     pickOutput(t,t.outputs());
+   });
+  }
   if("dev.ad.phone.SHOW".equals(i.getAction())){
    if(Telecom.instance!=null)openedCallId=Telecom.instance.id;
    finishAdd(false);
@@ -271,6 +279,12 @@ public class Phone extends Activity {
   options.add(ActionSheet.Option.of("Full-screen calls when locked",nm.canUseFullScreenIntent(),()->dispatch("full")));
   showSheet(new ActionSheet(this,"Dialer Settings",null,options));
  }
+ void pickOutput(Telecom t,List<AudioOutputs.Output> outputs){
+  long callId=t.id;
+  List<ActionSheet.Option> options=new ArrayList<>();
+  for(var output:outputs)options.add(ActionSheet.Option.of(output.title(),output.active(),()->t.route(callId,output)));
+  showAudioPicker(options);
+ }
  void dispatch(String e){
   try{
    String cmd=Core.event(e);
@@ -330,9 +344,7 @@ public class Phone extends Activity {
      var outputs=t.outputs();
      var other=AudioOutputs.alternative(outputs);
      if(other!=null){t.route(callId,other);return;}
-     List<ActionSheet.Option> options=new ArrayList<>();
-     for(var output:outputs)options.add(ActionSheet.Option.of(output.title(),output.active(),()->t.route(callId,output)));
-     showAudioPicker(options);return;
+     pickOutput(t,outputs);return;
     }
     case "sim":
      if(t==null||t.primary==null)return;

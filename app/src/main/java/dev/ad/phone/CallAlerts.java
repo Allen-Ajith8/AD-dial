@@ -9,6 +9,8 @@ public final class CallAlerts extends BroadcastReceiver {
  static final int ACTIVE=12, RINGING=13, MISSED=14;
  static final String PROMOTE="android.requestPromotedOngoing";
  static final String VIEW_MISSED="dev.ad.phone.VIEW_MISSED";
+ static final String PICK_AUDIO="dev.ad.phone.PICK_AUDIO";
+ record Controls(boolean muted,PendingIntent mic,PendingIntent audio,String device){}
  static final String CLEAR="dev.ad.phone.CLEAR_MISSED";
  static void preview(Context ctx){
   var open=PendingIntent.getActivity(ctx,15,new Intent(ctx,Phone.class),PendingIntent.FLAG_IMMUTABLE);
@@ -37,7 +39,7 @@ public final class CallAlerts extends BroadcastReceiver {
   return true;
  }
  static Notification call(Context ctx,boolean ring,boolean full,String name,String label,PendingIntent open,
-                          PendingIntent end,PendingIntent answer,long connectedAt,String channel){
+                          PendingIntent end,PendingIntent answer,long connectedAt,String channel,Controls controls){
   var person=new Person.Builder().setName(name.isBlank()?"Unknown caller":name).setImportant(true).build();
   var b=new Notification.Builder(ctx,channel)
     .setSmallIcon(android.R.drawable.sym_action_call).setCategory(Notification.CATEGORY_CALL)
@@ -46,14 +48,20 @@ public final class CallAlerts extends BroadcastReceiver {
   if(Build.VERSION.SDK_INT>=36){
    b.getExtras().putBoolean(PROMOTE,true);
    if(ring||connectedAt<=0||label.equals("On hold"))
-    b.setShortCriticalText(ring?"Call":label.equals("On hold")?"Held":"Dial");
+    b.setShortCriticalText(ring?person.getName().toString():label.equals("On hold")?"Held":"Dial");
   }
   if(!ring&&connectedAt>0&&!label.equals("On hold"))
    b.setWhen(connectedAt).setUsesChronometer(true).setShowWhen(true);
   if(ring){
    if(full)b.setFullScreenIntent(open,true).setStyle(Notification.CallStyle.forIncomingCall(person,end,answer));
-   else b.addAction(0,"Decline",end).addAction(0,answer==open?"Call options":"Answer",answer);
-  }else b.addAction(0,"End call",end);
+   else b.addAction(android.R.drawable.sym_call_missed,"Decline",end)
+     .addAction(android.R.drawable.sym_action_call,answer==open?"Call options":"Accept",answer);
+  }else{
+   b.setContentText(label+" · "+controls.device()+(controls.muted()?" · Muted":""));
+   b.addAction(android.R.drawable.ic_btn_speak_now,controls.muted()?"Unmute":"Mute",controls.mic())
+    .addAction(android.R.drawable.ic_lock_silent_mode_off,"Audio",controls.audio())
+    .addAction(android.R.drawable.sym_call_missed,"End call",end);
+  }
   var notification=b.build();
   if(ring&&channel.startsWith("ring-"))notification.flags|=Notification.FLAG_INSISTENT;
   return notification;

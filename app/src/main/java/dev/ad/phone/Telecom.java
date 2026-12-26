@@ -4,6 +4,8 @@ import android.content.*;
 import android.os.OutcomeReceiver;
 import android.os.PowerManager;
 import android.telecom.*;
+import android.provider.ContactsContract.PhoneLookup;
+import android.net.Uri;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -13,6 +15,27 @@ public class Telecom extends InCallService {
  Call silenced;
  String ringChannel;
  boolean alertAvailable;
+ boolean muted;
+ final Map<Call,String> lookupNumbers=new IdentityHashMap<>(),contactNames=new IdentityHashMap<>();
+ void lookupCaller(Call call){
+  String n=number(call);
+  if(n.equals(lookupNumbers.get(call)))return;
+  lookupNumbers.put(call,n);contactNames.remove(call);
+  if(n.isBlank()||call.getDetails().getContactDisplayName()!=null)return;
+  Directory.worker.execute(()->{
+   var uri=Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI,Uri.encode(n));
+   try(var c=getContentResolver().query(uri,new String[]{PhoneLookup.DISPLAY_NAME},null,null,null)){
+    if(c==null||!c.moveToFirst())return;
+    String display=c.getString(0);
+    if(display==null||display.isBlank())return;
+    handler.post(()->{
+     if(instance==this&&live.contains(call)&&n.equals(number(call))){
+      contactNames.put(call,display);if(primary==call)refresh();
+     }
+    });
+   }catch(RuntimeException ignored){}
+  });
+ }
  public void onSilenceRinger(){
   if(primary==null||state(primary)!=Call.STATE_RINGING)return;
   silenced=primary;
@@ -115,6 +138,7 @@ public class Telecom extends InCallService {
  public void onCallAdded(Call c){
   getSystemService(NotificationManager.class).cancel(15);
   instance=this;
+  if(live.isEmpty()&&getCallAudioState()!=null)muted=getCallAudioState().isMuted();
   live.add(c);
   c.registerCallback(cb);
   refresh();
@@ -125,10 +149,15 @@ public class Telecom extends InCallService {
  }
  public void onCallRemoved(Call c){
   live.remove(c);
+  lookupNumbers.remove(c);contactNames.remove(c);
   c.unregisterCallback(cb);
   refresh();
  }
- public void onCallAudioStateChanged(CallAudioState a){if(primary!=null)refresh();}
+ public void onCallAudioStateChanged(CallAudioState a){
+  if(a!=null)muted=a.isMuted();
+  if(primary!=null)refresh();
+ }
+ public void onMuteStateChanged(boolean value){muted=value;if(primary!=null)refresh();}
  public void onCanAddCallChanged(boolean allowed){if(primary!=null)refresh();}
  boolean canAdd(){
   if(primary==null||changing!=null||!canAddCall())return false;
@@ -223,7 +252,10 @@ public class Telecom extends InCallService {
   var d=c.getDetails();
   if(d.hasProperty(Call.Details.PROPERTY_CONFERENCE))return "Conference";
   if(d.getHandlePresentation()!=TelecomManager.PRESENTATION_ALLOWED)return "Private number";
-  if(d.getContactDisplayName()!=null)return d.getContactDisplayName().toString();
+  if(d.getContactDisplayName()!=null&&!d.getContactDisplayName().isBlank())return d.getContactDisplayName();
+  if(contactNames.containsKey(c))return contactNames.get(c);
+  if(d.getCallerDisplayNamePresentation()==TelecomManager.PRESENTATION_ALLOWED&&d.getCallerDisplayName()!=null
+    &&!d.getCallerDisplayName().isBlank())return d.getCallerDisplayName();
   return d.getHandle()==null?"Unknown caller":d.getHandle().getSchemeSpecificPart();
  }
  String label(){
@@ -248,7 +280,6 @@ public class Telecom extends InCallService {
   if(canToggle(held()))toggle(held());else primary.swapConference();
  }
  String snapshot(){
-  var a=getCallAudioState();
   if(state(primary)==Call.STATE_RINGING){
    var current=foregroundLine();
    String mode=waitingLine!=null?"pending":current==null?"":canToggle(current)?"hold":"end";
@@ -257,12 +288,19 @@ public class Telecom extends InCallService {
   }
   Call h=held();
   String heldName=h==null?"":Core.safe(nameOf(h));
-  return label()+"\t"+Core.safe(name())+"\t"+(a!=null&&a.isMuted()?"m":"")+
+  return label()+"\t"+Core.safe(name())+"\t"+(muted?"m":"")+
     (isSpeaker()?"s":"")+(canToggle(primary)?"h":"")+
     (h!=null?(canSwap()?"w":"b"):"")+(!primary.getConferenceableCalls().isEmpty()||primary.getDetails().can(Call.Details.CAPABILITY_MERGE_CONFERENCE)?"c":"")+"\t"+heldName;
  }
  PendingIntent button(String action){
   return PendingIntent.getBroadcast(this,action.hashCode(),new Intent(this,Actions.class).setAction(action).setIdentifier(""+id).putExtra("id",id),PendingIntent.FLAG_IMMUTABLE);
+ }
+ CallAlerts.Controls alertControls(){
+  var routes=outputs();
+  PendingIntent audio=AudioOutputs.alternative(routes)!=null?button("toggleAudio"):
+    PendingIntent.getActivity(this,31,open().setAction(CallAlerts.PICK_AUDIO).setIdentifier(""+id)
+      .putExtra("id",id),PendingIntent.FLAG_IMMUTABLE);
+  return new CallAlerts.Controls(muted,button(muted?"unmuteMic":"muteMic"),audio,AudioOutputs.current(routes).label);
  }
  void refresh(){
   if(changing!=null&&(!live.contains(changing)||state(changing)==expectedState||state(changing)==Call.STATE_DISCONNECTED)){
@@ -285,6 +323,7 @@ public class Telecom extends InCallService {
    nm.cancel(CallAlerts.ACTIVE);
   }else{
    boolean ring=state(primary)==Call.STATE_RINGING;
+   lookupCaller(primary);
    String channel=ring?incomingChannel():"ongoing";
    nm.cancel(ring?CallAlerts.ACTIVE:CallAlerts.RINGING);
    CallAlerts.channels(nm);
@@ -298,10 +337,11 @@ public class Telecom extends InCallService {
    alertAvailable=ring&&nm.areNotificationsEnabled()&&settings!=null&&settings.getImportance()>=NotificationManager.IMPORTANCE_DEFAULT;
    try{
     nm.notify(ring?CallAlerts.RINGING:CallAlerts.ACTIVE,
-      CallAlerts.call(this,ring,ring&&locked&&nm.canUseFullScreenIntent(),name(),label(),open,end,answer,primary.getDetails().getConnectTimeMillis(),channel));
+      CallAlerts.call(this,ring,ring&&locked&&nm.canUseFullScreenIntent(),name(),label(),open,end,answer,
+        primary.getDetails().getConnectTimeMillis(),channel,ring?null:alertControls()));
    }catch(SecurityException|IllegalArgumentException ex){
     if(ring)try{
-     nm.notify(CallAlerts.RINGING,CallAlerts.call(this,true,false,name(),label(),open,end,answer,0,channel));
+     nm.notify(CallAlerts.RINGING,CallAlerts.call(this,true,false,name(),label(),open,end,answer,0,channel,null));
     }catch(SecurityException|IllegalArgumentException ignored){alertAvailable=false;}
    }
   }
@@ -314,7 +354,15 @@ public class Telecom extends InCallService {
    case "endanswer": if(foregroundLine()!=null)acceptWaiting(c,true);break;
    case "reject": if(state(c)==Call.STATE_RINGING){clearWaiting();c.reject(false,null);}break;
    case "end": if(state(c)!=2)c.disconnect();break;
-   case "mute": if(getCallAudioState()!=null)setMuted(!getCallAudioState().isMuted());break;
+   case "mute":case "muteMic":case "unmuteMic":
+    if(state(c)!=Call.STATE_RINGING)setMuted(action.equals("mute")?!muted:action.equals("muteMic"));
+    break;
+   case "toggleAudio":{
+    var other=AudioOutputs.alternative(outputs());
+    if(other!=null)route(id,other);
+    else refresh();
+    break;
+   }
    case "hold": toggle(c);break;
    case "swap": swap();break;
    case "merge": if(!c.getConferenceableCalls().isEmpty())c.conference(c.getConferenceableCalls().get(0));else c.mergeConference();break;

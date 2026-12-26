@@ -123,12 +123,21 @@ public class DeviceChecks extends Phone {
  void notifications(){
   var pi=android.app.PendingIntent.getActivity(this,22,new Intent(this,DeviceChecks.class),android.app.PendingIntent.FLAG_IMMUTABLE);
   for(boolean full:new boolean[]{true,false}){
-   var n=CallAlerts.call(this,true,full,"Alex","Incoming call",pi,pi,pi,0,"incoming");
+   var accept=android.app.PendingIntent.getActivity(this,23,new Intent(this,DeviceChecks.class),android.app.PendingIntent.FLAG_IMMUTABLE);
+   var n=CallAlerts.call(this,true,full,"Alex","Incoming call",pi,pi,accept,0,"incoming",null);
+   if(!full)check("Alex".equals(n.extras.getString("android.title"))&&"Accept".contentEquals(n.actions[1].title)
+     &&"Decline".contentEquals(n.actions[0].title),"caller and actions");
    if(android.os.Build.VERSION.SDK_INT>=36)
     check(n.extras.getBoolean(CallAlerts.PROMOTE)&&n.hasPromotableCharacteristics(),"incoming promotion");
    check(n.actions.length>=2&&(n.fullScreenIntent!=null)==full&&n.getChannelId().equals("incoming"),"incoming actions");
   }
-  var ongoing=CallAlerts.call(this,false,false,"Alex","Connected",pi,pi,null,System.currentTimeMillis()-10000,"ongoing");
+  var ongoing=CallAlerts.call(this,false,false,"Alex","Connected",pi,pi,null,System.currentTimeMillis()-10000,
+    "ongoing",new CallAlerts.Controls(false,pi,pi,"Earpiece"));
+  var muted=CallAlerts.call(this,false,false,"Alex","Connected",pi,pi,null,0,
+    "ongoing",new CallAlerts.Controls(true,pi,pi,"Car"));
+  check("Mute".contentEquals(ongoing.actions[0].title)&&"Unmute".contentEquals(muted.actions[0].title)
+   &&"Audio".contentEquals(ongoing.actions[1].title)&&"End call".contentEquals(ongoing.actions[2].title),"live call actions");
+  Log.i(TAG,"PASS caller name, accept/decline and mute/unmute, device and end actions");
   if(android.os.Build.VERSION.SDK_INT>=36)
    check(ongoing.hasPromotableCharacteristics()&&ongoing.extras.getBoolean("android.showChronometer"),"live call duration");
   check(ongoing.actions.length>=1&&ongoing.getChannelId().equals("ongoing"),"ongoing");
