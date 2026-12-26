@@ -8,6 +8,8 @@ Rust in src/lib.rs handles layouts, navigation, keypad, filtering and call prior
 
 ## Device checks
 
+The first build fetches TensorFlow Lite 2.16.1 from Maven Central and verifies SHA-256 checksums. Offline builds can reuse both verified AARs in vendor/.
+
 Install with `adb install -r out/AD-Phone.apk`. Use a test phone and a second line. Restore the previous default Phone app in Android Settings after testing.
 
 - Check permissions denied and then granted. Check notification channels and full screen intent access. Open a tel link and confirm no automatic call.
