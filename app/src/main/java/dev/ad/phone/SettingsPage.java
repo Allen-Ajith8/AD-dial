@@ -223,7 +223,26 @@ final class SettingsPage extends Dialog {
    hint("Adding a number moves it out of the other list.");
    return;
   }
+  if(screen.equals("Call Recording")){
+   var rec=group("MICROPHONE");
+   boolean auto=prefs().getBoolean("autoRecord",false);
+   addRow(rec,"Auto-record calls",auto?"On":"Off",true,true,()->{
+    if(auto){prefs().edit().remove("autoRecord").apply();rebuild();return;}
+    if(!p.granted(android.Manifest.permission.RECORD_AUDIO)){
+     p.requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},CallRecorder.REQUEST);return;
+    }
+    p.showSheet(new ActionSheet(p,"Enable automatic microphone recording for eligible calls? Get everyone’s consent before recording. A notification stays visible while recording.",
+     null,List.of(ActionSheet.Option.of("Enable auto-recording",()->{
+      prefs().edit().putBoolean("autoRecord",true).apply();rebuild();
+     }))));
+   });
+   hint("Starts once when a single connected call is on screen. Excludes emergency calls and conferences. Stop from the call or notification. Switching this off applies to future calls.");
+   hint("Android may silence the microphone or omit the other voice. Files are saved in Recordings/AD Phone.");
+   link(group("SYSTEM"),"Recording Notifications",()->p.dispatch("alerts"));
+   return;
+  }
   var calls=group("CALLING");
+  link(calls,"Call Recording",()->navigate("Call Recording"));
   link(calls,"Block & Filter",()->navigate("Block & Filter"));
   link(calls,"Answer & End Calls",()->navigate("Answer & End Calls"));
   link(calls,"Speed Dial",()->navigate("Speed Dial"));

@@ -239,7 +239,7 @@ public class Phone extends Activity {
  public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
   super.onRequestPermissionsResult(request,permissions,results);
   if(request==CallRecorder.REQUEST){
-   message(granted(RECORD_AUDIO)?"Tap Record again to confirm.":"Microphone permission denied.");
+   message(granted(RECORD_AUDIO)?"Tap the recording option again to confirm.":"Microphone permission denied.");
   }else if(request==71){
    if(editing!=null&&granted(WRITE_CONTACTS))editing.save();
    else message("Allow contact editing to save changes.");
@@ -325,7 +325,7 @@ public class Phone extends Activity {
   String flags=(role()?"d":"")+(CallAlerts.enabled(nm)?"n":"")+(nm.canUseFullScreenIntent()?"f":"")+
     (granted(READ_CONTACTS)?"p":"")+(granted(READ_CALL_LOG)?"r":"");
   ui.show(Core.run(1,inCall?t.snapshot():"idle\t\t"+flags+(addingTo==null?"":"a")+"\n"+data));
-  if(inCall&&visible==this)showWait(t);
+  if(inCall&&visible==this){showWait(t);CallRecorder.automatic(this,t);}
  }
  void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  boolean emergency(String number){

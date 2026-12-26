@@ -37,6 +37,14 @@ public final class CallRecorder extends Service {
  }
  static boolean current(){return active()&&eligible(running.selected);}
  static void stopCurrent(){if(active())running.stop();}
+ static void automatic(Phone p,Telecom t){
+  Call call=t.primary;
+  if(!eligible(call)||!p.getSharedPreferences("calling",0).getBoolean("autoRecord",false)
+     ||!t.recordAttempted.add(call)||active()||!p.granted(RECORD_AUDIO)
+     ||p.emergency(Telecom.number(call))||!p.getSystemService(NotificationManager.class).areNotificationsEnabled())return;
+  try{p.startForegroundService(new Intent(p,CallRecorder.class).putExtra("call",t.id));}
+  catch(RuntimeException error){p.message("Couldn’t start automatic recording.");}
+ }
  static void tap(Phone phone){
   if(active()){stopCurrent();return;}
   Telecom t=Telecom.instance;

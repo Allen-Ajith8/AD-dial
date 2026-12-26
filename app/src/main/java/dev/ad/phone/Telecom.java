@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 public class Telecom extends InCallService {
  static Telecom instance;
  final CallPreferences preferences=new CallPreferences(this);
+ final Set<Call> recordAttempted=Collections.newSetFromMap(new IdentityHashMap<>());
  final CallFilter filter=new CallFilter(this);
  Call primary;
  final Map<Call,Long> connected=new IdentityHashMap<>();
@@ -204,6 +205,7 @@ public class Telecom extends InCallService {
  }
  public void onCallRemoved(Call c){
   preferences.removed(c);
+  recordAttempted.remove(c);
   live.remove(c);
   filter.pending.remove(c);
   waits.remove(c);
