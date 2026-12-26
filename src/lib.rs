@@ -325,13 +325,14 @@ impl Model {
                     let time = clean(v[4]);
                     let key = clean(v.get(5).unwrap_or(&""));
                     if kind == "R" {
-                        let caller_id = {
-                            let d = digits_only(&n);
-                            if d.is_empty() { text.clone() } else { d }
-                        };
+                        // Strip presentation formatting only. Dial prefixes, service
+                        // codes and post-dial sequences can identify different calls.
+                        let caller_id: String = v[2].chars()
+                            .filter(|c| !c.is_whitespace() && !"-().".contains(*c))
+                            .collect();
                         let missed = v[3] == "3";
                         if let Some(ref mut p) = pending {
-                            if p.6 == caller_id && p.7 == missed {
+                            if !caller_id.is_empty() && p.6 == caller_id && p.7 == missed {
                                 p.8 += 1;
                                 if !key.is_empty() {
                                     if !p.9.is_empty() {
@@ -479,6 +480,18 @@ mod tests {
         let s = m.screen(data);
         assert!(s.contains("person\tMom\t5551234\t↙  Now\t\t3\t10,9,8"));
         assert!(s.contains("miss\tMom\t5551234\tMissed  1h\t\t\t7"));
+    }
+    #[test]
+    fn grouping_preserves_dial_identity_and_private_rows() {
+        let m = Model::default();
+        let mut data = String::from("idle\t\tdnfrp\n");
+        for (i, n) in ["123", "+123", "*123#", "123,4", "1234", "", "", "55-50", "5550"].iter().enumerate() {
+            writeln!(data, "R\tCaller\t{n}\t1\tNow\t{i}").unwrap();
+        }
+        let screen = m.screen(&data);
+        let ids: Vec<_> = screen.lines().filter(|l| l.starts_with("person\t"))
+            .map(|l| l.rsplit('\t').next().unwrap()).collect();
+        assert_eq!(ids, ["0","1","2","3","4","5","6","7,8"]);
     }
     #[test]
     fn keypad_t9_match() {

@@ -56,6 +56,12 @@ public class DeviceChecks extends Phone {
   check(ref.refersTo(null),"retained animation view");
   Log.i(TAG,"PASS detached animation view collected, existing keypad tag preserved");
  }
+ void recents(){
+  String rows=Core.run(1,"idle\t\tdnfrp\nR\tOne\t*123#\t1\tNow\t1\nR\tTwo\t123\t1\tNow\t2\nR\tTwo\t1-23\t2\tNow\t3\nR\tPrivate\t\t1\tNow\t4\nR\tPrivate\t\t1\tNow\t5");
+  var ids=rows.lines().filter(l->l.startsWith("person\t")).map(l->l.substring(l.lastIndexOf('\t')+1)).collect(java.util.stream.Collectors.toList());
+  check(ids.equals(List.of("1","2,3","4","5")),"grouped delete IDs");
+  Log.i(TAG,"PASS Recents delete IDs keep service codes and private callers separate");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -67,6 +73,7 @@ public class DeviceChecks extends Phone {
    try{
     contacts();
     animations();
+    recents();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}
