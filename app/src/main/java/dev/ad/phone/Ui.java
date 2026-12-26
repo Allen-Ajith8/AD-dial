@@ -881,9 +881,14 @@ class Ui {
      v.setTextColor(active?0xdfffffff:grey);h=32;
      if(active)v.setShadowLayer(dp(4),0,dp(1),0x88000000);
      if(active&&text.equals("Connected")&&Telecom.instance!=null&&Telecom.instance.primary!=null){
-      long since=Telecom.instance.primary.getDetails().getConnectTimeMillis();
+      var details=Telecom.instance.primary.getDetails();
+      long since=details.getConnectTimeMillis();
       if(since>0){
        var timer=new Chronometer(p);
+       var extras=details.getExtras();
+       String network=details.hasProperty(android.telecom.Call.Details.PROPERTY_WIFI)?"Wi-Fi  ":
+        extras!=null&&extras.getInt(android.telecom.TelecomManager.EXTRA_CALL_NETWORK_TYPE)==android.telephony.TelephonyManager.NETWORK_TYPE_LTE?"VoLTE  ":"";
+       timer.setFormat(network+(details.hasProperty(android.telecom.Call.Details.PROPERTY_HIGH_DEF_AUDIO)?"HD  ":"")+"%s");
        timer.setBase(android.os.SystemClock.elapsedRealtime()-Math.max(0,System.currentTimeMillis()-since));
        timer.setGravity(17);timer.setTextColor(0xdfffffff);timer.setTextSize(19);
        timer.setShadowLayer(dp(4),0,dp(1),0x88000000);
