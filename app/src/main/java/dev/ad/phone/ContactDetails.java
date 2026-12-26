@@ -204,7 +204,9 @@ final class ContactDetails extends Dialog {
       for(var pe:phones)if(PhoneNumberUtils.stripSeparators(pe.raw()).equals(PhoneNumberUtils.stripSeparators(number))){
        editPhone(pe);return;
       }
-      if(phones.size()==1){editPhone(phones.get(0));return;}
+      if(phones.size()==1&&RingSettings.numberKey(p,number).equals(RingSettings.numberKey(p,phones.get(0).raw()))){
+       editPhone(phones.get(0));return;
+      }
       var choices=new ArrayList<ActionSheet.Option>();
       for(var pe:phones)choices.add(ActionSheet.Option.of(pe.formatted(),()->editPhone(pe)));
       p.showSheet(new ActionSheet(p,"Edit Phone Number",null,choices));
