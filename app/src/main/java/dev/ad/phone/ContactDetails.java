@@ -23,6 +23,7 @@ final class ContactDetails extends Dialog {
  final String name,number;
  final FrameLayout page,posterHero;
  final ImageView posterImg;
+ final TextView title;
  final LinearLayout body,phonesSlot,posterSlot,recentsSlot,actionsSlot;
  final int touchSlop;
  boolean closing,starred,showAllRecents=false;
@@ -91,7 +92,7 @@ final class ContactDetails extends Dialog {
 
   var avatar=u.avatar(name,112);
   body.addView(avatar,u.dp(112),u.dp(112));
-  var title=u.label(name,34,u.white);
+  title=u.label(name,34,u.white);
   title.setTypeface(Typeface.create(Typeface.SANS_SERIF,600,false));
   title.setLetterSpacing(-.025f);
   title.setSingleLine(false);title.setMaxLines(3);
@@ -193,15 +194,7 @@ final class ContactDetails extends Dialog {
     if(!isShowing()||p.isDestroyed())return;
     resolvedId=id;
     starred=finalStarred;
-    if(photo!=null){
-     posterImg.setImageBitmap(photo.image());
-     Motion.alphaSpring(posterHero).to(1f,260f,0.95f);
-     title.setTextColor(Color.WHITE);
-     title.setShadowLayer(u.dp(6),0,u.dp(2),0x88000000);
-     var img=new ImageView(p);img.setImageBitmap(photo.image());img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-     img.setBackground(u.rounded(u.surface,56));img.setClipToOutline(true);
-     body.removeView(avatar);body.addView(img,0,new LinearLayout.LayoutParams(u.dp(112),u.dp(112)));
-    }
+    if(photo!=null)displayPhoto(photo);
     if(!id.isBlank()){
      editContact.setVisibility(View.VISIBLE);
      editContact.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.editContact(id,name,number);});
@@ -227,6 +220,24 @@ final class ContactDetails extends Dialog {
     renderBottomActions();
    });
   });
+ }
+
+ void displayPhoto(Posters.Photo photo){
+  body.removeViewAt(0);
+  if(photo==null){
+   posterImg.setImageDrawable(null);
+   Motion.alphaSpring(posterHero).snap(0f);
+   title.setTextColor(u.white);title.setShadowLayer(0,0,0,0);
+   body.addView(u.avatar(name,112),0,new LinearLayout.LayoutParams(u.dp(112),u.dp(112)));
+   return;
+  }
+  PosterCrop.show(posterImg,photo);
+  Motion.alphaSpring(posterHero).to(1f,260f,0.95f);
+  title.setTextColor(Color.WHITE);title.setShadowLayer(u.dp(6),0,u.dp(2),0x88000000);
+  var img=new ImageView(p);
+  img.setBackground(u.rounded(u.surface,56));img.setClipToOutline(true);
+  body.addView(img,0,new LinearLayout.LayoutParams(u.dp(112),u.dp(112)));
+  PosterCrop.show(img,photo);
  }
 
  void renderPhones(List<PhoneEntry> phones){

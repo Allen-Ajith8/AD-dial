@@ -33,7 +33,10 @@ final class PosterArt extends Drawable {
    float scale=Math.max(w/image.getWidth(),h/image.getHeight());
    float dw=image.getWidth()*scale,dh=image.getHeight()*scale;
    float x=(w-dw)/2,y=(h-dh)*.24f;
-   if(mask!=null){
+   if(photo.crop()!=null){
+    RectF frame=photo.crop().bounds(image,w,h);
+    x=frame.left;y=frame.top;dw=frame.width();dh=frame.height();
+   }else if(mask!=null){
     // Give a tightly framed portrait enough headroom to overlap the title.
     float crown=1;
     for(int j=0;j<mask.getHeight();j++){

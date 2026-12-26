@@ -12,7 +12,10 @@ import org.tensorflow.lite.Interpreter;
 
 final class Posters {
  static final ExecutorService worker=Executors.newSingleThreadExecutor();
- record Photo(Bitmap image,Bitmap mask){}
+ record Photo(Bitmap image,Bitmap mask,PosterCrop crop){
+  Photo(Bitmap image,Bitmap mask){this(image,mask,null);}
+  Photo frame(PosterCrop crop){return new Photo(image,mask,crop);}
+ }
  static String lookup(Context ctx,String number){
   if(number.isBlank())return "";
   try(var c=ctx.getContentResolver().query(Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI,Uri.encode(number)),new String[]{PhoneLookup.LOOKUP_KEY},null,null,null)){
@@ -31,7 +34,7 @@ final class Posters {
    if(size<=0||size>16000000)return null;
    byte[] data=new byte[size];in.readFully(data);
    Bitmap b=BitmapFactory.decodeByteArray(data,0,size);
-   return b==null?null:new Photo(b,BitmapFactory.decodeStream(in));
+   return b==null?null:new Photo(b,BitmapFactory.decodeStream(in),PosterCrop.read(ctx,key));
   }catch(IOException ignored){return null;}
  }
  static void save(Context ctx,String key,Photo photo)throws IOException{

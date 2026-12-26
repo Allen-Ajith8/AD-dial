@@ -186,6 +186,32 @@ public class DeviceChecks extends Phone {
   prefs.edit().clear().apply();
   Log.i(TAG,"PASS separate ringtone keys, normalized numbers, default inheritance and reset");
  }
+ void poster() throws Exception {
+  var b=android.graphics.Bitmap.createBitmap(320,480,android.graphics.Bitmap.Config.ARGB_8888);
+  var mask=android.graphics.Bitmap.createBitmap(32,32,android.graphics.Bitmap.Config.ARGB_8888);
+  var photo=new Posters.Photo(b,mask);
+  var studio=new PosterStudio(this,"sample","Alex",photo,true);
+  studio.preview.layout(0,0,200,420);
+  studio.move(2,100,210,0,0);
+  check(studio.crop().zoom()==2,"zoom");
+  var down=android.view.MotionEvent.obtain(0,0,0,80,130,0);
+  var drag=android.view.MotionEvent.obtain(0,16,2,120,180,0);
+  studio.preview.dispatchTouchEvent(down);studio.preview.dispatchTouchEvent(drag);
+  down.recycle();drag.recycle();
+  var crop=studio.crop();
+  check(crop.cx()<.5f&&crop.cy()<.5f,"pan");
+  var edge=crop.move(b,200,420,10,100,210,5000,-5000);
+  check(edge.zoom()==5&&edge.bounds(b,200,420).contains(0,0,200,420),"coverage");
+  studio.art.setBounds(0,0,200,420);
+  studio.art.draw(new android.graphics.Canvas(android.graphics.Bitmap.createBitmap(200,420,android.graphics.Bitmap.Config.ARGB_8888)));
+  Posters.save(this,"sample",photo);
+  PosterCrop.write(this,"sample",crop);
+  var loaded=Posters.read(this,"sample");
+  check(loaded.crop().equals(crop)&&loaded.image().getWidth()==320&&loaded.mask()!=null,"frame and depth persistence");
+  studio.apply(null);
+  check(studio.crop().equals(PosterCrop.CENTER),"poster reset");
+  Log.i(TAG,"PASS zoom, drag, crop bounds, mask rendering, persisted framing and reset");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -208,6 +234,7 @@ public class DeviceChecks extends Phone {
     emergencyCheck();
     defaultRing();
     perNumberRing();
+    poster();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}
