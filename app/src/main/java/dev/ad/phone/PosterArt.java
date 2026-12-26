@@ -126,15 +126,19 @@ final class PosterArt extends Drawable {
   title.setTextSize(size);title.setLetterSpacing(-.035f);
   String label=TextUtils.ellipsize(name,title,w*.92f,TextUtils.TruncateAt.END).toString();
   float baseline=.22f*h;
-  if(crown<1)baseline=Math.max(.19f*h,Math.min(.36f*h,dst.top+crown*dst.height()+size*.22f));
+  if(crown<1)baseline=Math.max(.19f*h,Math.min(.36f*h,dst.top+crown*dst.height()+size*.30f));
   title.setShadowLayer(w*.022f,0,w*.004f,photo==null?0x22000000:0x65000000);
-  int layer=c.saveLayer(0,0,w,h,null);
+  // Layer 2: full caller name text on top of Layer 3 (original background photo + scrim).
   c.drawText(label,w*.5f,baseline,title);
-  if(mask!=null){
-   c.save();c.clipRect(0,baseline-size*.28f,w,h);
-   paint.setBlendMode(BlendMode.DST_OUT);c.drawBitmap(mask,null,dst,paint);paint.setBlendMode(null);c.restore();
+  // Layer 1: true aligned foreground subject cutout on top of text (no horizontal clip slice).
+  if(mask!=null&&photo!=null){
+   int fgLayer=c.saveLayer(0,0,w,h,null);
+   c.drawBitmap(photo.image(),null,dst,paint);
+   paint.setBlendMode(BlendMode.DST_IN);
+   c.drawBitmap(mask,null,dst,paint);
+   paint.setBlendMode(null);
+   c.restoreToCount(fgLayer);
   }
-  c.restoreToCount(layer);
   if(incoming||ended!=null){
    title.setTypeface(Typeface.DEFAULT);title.setLetterSpacing(0);title.setTextSize(Math.min(w*.048f,h*.03f));
    title.setColor(0xeaffffff);c.drawText(ended!=null?ended:"Incoming call",w*.5f,baseline-size*.86f-h*.012f,title);
