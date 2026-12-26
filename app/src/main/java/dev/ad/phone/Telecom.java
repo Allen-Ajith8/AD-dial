@@ -38,7 +38,9 @@ public class Telecom extends InCallService {
  public void onCallAudioStateChanged(CallAudioState a){if(primary!=null)refresh();}
  public void onCallEndpointChanged(CallEndpoint callEndpoint){activeEndpoint=callEndpoint;refresh();}
  public void onAvailableCallEndpointsChanged(List<CallEndpoint> availableEndpoints){
-  endpoints=availableEndpoints==null?List.of():new ArrayList<>(availableEndpoints);
+  List<CallEndpoint> next=availableEndpoints==null?List.of():new ArrayList<>(availableEndpoints);
+  if(!endpoints.equals(next)&&Phone.visible!=null)Phone.visible.closeAudioPicker();
+  endpoints=next;
   refresh();
  }
  boolean isSpeaker(){
@@ -46,11 +48,16 @@ public class Telecom extends InCallService {
   var a=getCallAudioState();
   return a!=null&&a.getRoute()==CallAudioState.ROUTE_SPEAKER;
  }
- void selectEndpoint(CallEndpoint ep){
-  requestCallEndpointChange(ep,getMainExecutor(),new OutcomeReceiver<Void,CallEndpointException>(){
+ static OutcomeReceiver<Void,CallEndpointException> endpointResult(Runnable failed){
+  return new OutcomeReceiver<Void,CallEndpointException>(){
    public void onResult(Void r){}
-   public void onError(CallEndpointException e){}
-  });
+   public void onError(CallEndpointException e){failed.run();}
+  };
+ }
+ void selectEndpoint(CallEndpoint ep,Runnable failed){
+  if(primary==null||!endpoints.contains(ep)){failed.run();return;}
+  try{requestCallEndpointChange(ep,getMainExecutor(),endpointResult(failed));}
+  catch(RuntimeException e){failed.run();}
  }
  void updateProximity(){
   boolean onEarpiece=activeEndpoint!=null

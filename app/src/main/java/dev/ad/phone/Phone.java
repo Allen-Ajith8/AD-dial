@@ -21,6 +21,22 @@ public class Phone extends Activity {
  ContactDetails details;
  ContactEdit editing;
  ActionSheet sheet;
+ ActionSheet audioPicker;
+ void closeAudioPicker(){
+  if(audioPicker!=null)audioPicker.dismiss();
+ }
+ void showAudioPicker(List<ActionSheet.Option> options){
+  if(options.isEmpty()){message("No audio devices available.");return;}
+  audioPicker=new ActionSheet(this,"Audio",null,options);
+  showSheet(audioPicker);
+ }
+ void routeAudio(Telecom t,long expectedId,Runnable change){
+  if(t!=Telecom.instance||t.primary==null||expectedId!=t.id)return;
+  try{change.run();}catch(RuntimeException e){audioFailed();}
+ }
+ void audioFailed(){
+  message("Couldn’t switch audio. Reopen Audio and choose an available device.");
+ }
  long sheetCallId;
  String pendingDeleteIds;
  void syncSheet(long currentCallId,boolean ringing){
@@ -35,7 +51,7 @@ public class Phone extends Activity {
   sheetCallId=t!=null&&t.primary!=null?t.id:0;
   if(sheet!=null)sheet.dismiss();
   sheet=next;
-  sheet.setOnDismissListener(d->{if(sheet==d)sheet=null;});
+  sheet.setOnDismissListener(d->{if(sheet==d)sheet=null;if(audioPicker==d)audioPicker=null;});
   sheet.show();
  }
  void editContact(String id,String name,String number){
@@ -207,7 +223,8 @@ public class Phone extends Activity {
      showSheet(new ActionSheet(this,title,null,options));return;
     }
     case "audio":{
-     if(t==null)return;
+     if(t==null||t.primary==null)return;
+     long callId=t.id;
      List<ActionSheet.Option> audioOpts=new ArrayList<>();
      if(!t.endpoints.isEmpty()){
       for(CallEndpoint ep:t.endpoints){
@@ -223,13 +240,14 @@ public class Phone extends Activity {
        }
        boolean checked=ep.equals(t.activeEndpoint);
        CallEndpoint chosen=ep;
-       audioOpts.add(ActionSheet.Option.of(epName,checked,()->t.selectEndpoint(chosen)));
+       audioOpts.add(ActionSheet.Option.of(epName,checked,()->routeAudio(t,callId,
+        ()->t.selectEndpoint(chosen,()->{if(t.id==callId&&visible==this)audioFailed();}))));
       }
-      showSheet(new ActionSheet(this,"Audio",null,audioOpts));
+      showAudioPicker(audioOpts);
       return;
      }
      var audio=t.getCallAudioState();
-     if(audio==null)return;
+     if(audio==null){audioFailed();return;}
      var btDevices=audio.getSupportedBluetoothDevices();
      boolean hasBtDevices=btDevices!=null&&!btDevices.isEmpty();
      if(hasBtDevices){
@@ -239,7 +257,7 @@ public class Phone extends Activity {
        try{if(dev.getName()!=null&&!dev.getName().isBlank())label=dev.getName();}catch(SecurityException ignored){}
        boolean checked=audio.getRoute()==CallAudioState.ROUTE_BLUETOOTH&&dev.equals(activeBt);
        var chosen=dev;
-       audioOpts.add(ActionSheet.Option.of(label,checked,()->t.requestBluetoothAudio(chosen)));
+       audioOpts.add(ActionSheet.Option.of(label,checked,()->routeAudio(t,callId,()->t.requestBluetoothAudio(chosen))));
       }
      }
      for(int route:new int[]{CallAudioState.ROUTE_EARPIECE,CallAudioState.ROUTE_BLUETOOTH,CallAudioState.ROUTE_WIRED_HEADSET,CallAudioState.ROUTE_SPEAKER}){
@@ -252,10 +270,10 @@ public class Phone extends Activity {
         default -> "Speaker";
        };
        int r=route;
-       audioOpts.add(ActionSheet.Option.of(label,route==audio.getRoute(),()->t.setAudioRoute(r)));
+       audioOpts.add(ActionSheet.Option.of(label,route==audio.getRoute(),()->routeAudio(t,callId,()->t.setAudioRoute(r))));
       }
      }
-     showSheet(new ActionSheet(this,"Audio",null,audioOpts));return;
+     showAudioPicker(audioOpts);return;
     }
     case "sim":
      if(t==null||t.primary==null)return;

@@ -76,6 +76,19 @@ public class DeviceChecks extends Phone {
   check(!audio.isShowing(),"old call sheet dismissed");
   Log.i(TAG,"PASS incoming and changed call clear stale action sheets");
  }
+ void audio(){
+  int[] failures={0};
+  var receiver=Telecom.endpointResult(()->failures[0]++);
+  receiver.onResult(null);
+  check(failures[0]==0,"audio success");
+  receiver.onError(new android.telecom.CallEndpointException("test",1));
+  check(failures[0]==1,"audio error reported");
+  showAudioPicker(List.of(ActionSheet.Option.of("Headset",()->{})));
+  check(audioPicker.isShowing(),"audio picker opened");
+  closeAudioPicker();
+  check(audioPicker==null||!audioPicker.isShowing(),"stale devices closed");
+  Log.i(TAG,"PASS audio success, error callback and picker dismissal");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -89,6 +102,7 @@ public class DeviceChecks extends Phone {
     animations();
     recents();
     incoming();
+    audio();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}
