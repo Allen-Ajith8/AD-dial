@@ -34,12 +34,15 @@ fn t9_digits(s: &str) -> String {
         })
         .collect()
 }
-fn match_contact<'a>(typed: &str, lines: std::str::Lines<'a>) -> Option<(String, String, String, bool)> {
+fn match_contact<'a>(typed: &str, lines: impl Iterator<Item = &'a str>) -> Option<(String, String, String, bool)> {
     let q = digits_only(typed);
     if q.is_empty() {
         return None;
     }
     let mut partial_num: Option<(String, String, String, bool)> = None;
+    let mut national = None;
+    let mut ambiguous = false;
+    let typed_number = number(typed);
     let mut partial_t9: Option<(String, String, String, bool)> = None;
     for row in lines {
         let v: Vec<_> = row.split('\t').collect();
@@ -48,9 +51,15 @@ fn match_contact<'a>(typed: &str, lines: std::str::Lines<'a>) -> Option<(String,
         }
         let cn = digits_only(v[2]);
         if !cn.is_empty() {
-            let exact = cn == q || (q.len() >= 7 && cn.len() >= 7 && (cn.ends_with(&q) || q.ends_with(&cn)));
-            if exact {
-                return Some((clean(v[1]), number(v[2]), clean(v.get(5).unwrap_or(&"")), true));
+            let dial = number(v[2]);
+            if dial == typed_number {
+                return Some((clean(v[1]), dial, clean(v.get(5).unwrap_or(&"")), true));
+            }
+            if let (Some(a), Some(b)) = (indian_number(&typed_number), indian_number(&dial)) {
+                if a == b {
+                    ambiguous |= national.is_some();
+                    national = Some((clean(v[1]), dial, clean(v.get(5).unwrap_or(&"")), true));
+                }
             }
             if partial_num.is_none() && q.len() >= 2 && cn.contains(&q) {
                 partial_num = Some((clean(v[1]), number(v[2]), clean(v.get(5).unwrap_or(&"")), false));
@@ -65,7 +74,13 @@ fn match_contact<'a>(typed: &str, lines: std::str::Lines<'a>) -> Option<(String,
             }
         }
     }
+    if !ambiguous && national.is_some() { return national; }
     partial_num.or(partial_t9)
+}
+fn indian_number(s: &str) -> Option<&str> {
+    let local = s.strip_prefix("+91").or_else(|| s.strip_prefix("0091"))
+        .or_else(|| s.strip_prefix('0')).unwrap_or(s);
+    (local.len() == 10 && !local.starts_with('0') && local.bytes().all(|b| b.is_ascii_digit())).then_some(local)
 }
 fn clean(s: &str) -> String {
     s.replace(['\n', '\r', '\t', '|'], " ")
@@ -484,11 +499,19 @@ mod tests {
         m.event("tab:2");
         let data = "idle\t\tdnfrp\nC\tMom\t+1 555-0199\t0\t+1 555-0199\tkey1\nC\tAlex\t9876543210\t0\t9876543210\tkey2";
         m.event("set:5550199");
-        assert!(m.screen(data).contains("match\tMom\t+15550199\t1\tkey1"));
+        assert!(m.screen(data).contains("match\tMom\t+15550199\t0\tkey1"));
         m.event("set:9876");
         assert!(m.screen(data).contains("match\tAlex\t9876543210\t0\tkey2"));
         m.event("set:111");
         assert!(m.screen(data).contains("link\tAdd to Contacts\tadd"));
+    }
+    #[test]
+    fn exact_dial_string_beats_suffix_and_country_variants() {
+        let data = "C\tSuffix\t6543210\t0\t\t1\nC\tIntl\t+919876543210\t0\t\t2\nC\tLocal\t9876543210\t0\t\t3";
+        assert_eq!(match_contact("9876543210", data.lines()).unwrap().0, "Local");
+        assert!(!match_contact("9876543210", data.lines().take(1)).is_some_and(|m| m.3));
+        assert_eq!(match_contact("09876543210", data.lines().take(2)).unwrap().0, "Intl");
+        assert!(!match_contact("*9876543210#", data.lines()).is_some_and(|m| m.3));
     }
     #[test]
     fn set_digits_event() {
