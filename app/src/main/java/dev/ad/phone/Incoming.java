@@ -14,6 +14,20 @@ final class Incoming {
   u.root.setContentDescription("Incoming call from "+name);
 
   u.root.addView(new Space(p),new LinearLayout.LayoutParams(-1,0,1));
+  for(String row:u.rows)if(row.startsWith("waiting\t")){
+   String[] fields=row.split("\t",-1);
+   var box=new LinearLayout(p);box.setOrientation(1);
+   box.setPadding(u.dp(12),u.dp(14),u.dp(12),u.dp(12));
+   box.setBackground(u.rounded(0xb2222533,28));
+   boolean pending=fields[1].equals("pending");
+   box.addView(u.label(pending?"Switching calls…":"Current call · "+fields[2],15,Color.WHITE),-1,u.dp(42));
+   if(fields[1].equals("hold"))choice(u,box,"Hold & Accept","answer",0xff23884b,service,call);
+   if(!pending&&!fields[1].equals("protected"))choice(u,box,"End & Accept","endanswer",0x45ffffff,service,call);
+   if(!pending)choice(u,box,"Decline","reject",0xffcc302b,service,call);
+   u.root.addView(box,-1,-2);
+   u.root.addView(new Space(p),-1,u.dp(32));
+   return;
+  }
   LinearLayout actions=new LinearLayout(p);actions.setGravity(17);
   for(String action:new String[]{"remind","message"}){
    String text=action.equals("remind")?"Remind Me":"Message";
@@ -69,6 +83,17 @@ final class Incoming {
   u.root.addView(new Space(p),-1,u.dp(48));
  }
 
+ static void choice(Ui u,LinearLayout box,String text,String command,int color,Telecom service,Call call){
+  var button=u.label(text,18,Color.WHITE);
+  button.setBackground(u.glass(color));
+  Motion.attachPress(button,.94f,.8f);
+  button.setOnClickListener(v->{
+   if(service!=null&&service==Telecom.instance&&service.primary==call&&call!=null&&Telecom.state(call)==Call.STATE_RINGING)
+    u.p.dispatch(command);
+  });
+  var lp=new LinearLayout.LayoutParams(-1,u.dp(54));lp.topMargin=u.dp(8);
+  box.addView(button,lp);
+ }
  static void installGestures(View track,View handle,View caption,java.util.function.Consumer<String> dispatch){
   track.setOnClickListener(v->dispatch.accept("answer"));
   track.setOnLongClickListener(v->{dispatch.accept("reject");return true;});

@@ -16,6 +16,47 @@ public class Telecom extends InCallService {
  PowerManager.WakeLock proximityLock;
  final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
  Call changing;
+ Call waitingLine,previousLine;
+ boolean endingPrevious;
+ final Runnable waitingTimeout=()->{
+  if(waitingLine==null)return;
+  clearWaiting();
+  unavailable("Couldn’t switch calls. Check the current line and try again.");
+  refresh();
+ };
+ void clearWaiting(){
+  handler.removeCallbacks(waitingTimeout);
+  previousLine=null;waitingLine=null;
+ }
+ Call foregroundLine(){
+  for(Call line:live)if(line!=primary&&line.getParent()==null&&state(line)==Call.STATE_ACTIVE)return line;
+  return null;
+ }
+ static boolean readyToAnswer(int previousState,boolean ending){
+  return previousState==Call.STATE_DISCONNECTED||(!ending&&previousState==Call.STATE_HOLDING);
+ }
+ void acceptWaiting(Call incoming,boolean end){
+  if(incoming!=primary||state(incoming)!=Call.STATE_RINGING||waitingLine!=null)return;
+  var current=foregroundLine();
+  if(current==null){incoming.answer(VideoProfile.STATE_AUDIO_ONLY);return;}
+  if(!end&&!canToggle(current)){unavailable("Open the call screen to choose which call to keep.");return;}
+  if(current.getDetails().hasProperty(Call.Details.PROPERTY_NETWORK_IDENTIFIED_EMERGENCY_CALL))return;
+  waitingLine=incoming;previousLine=current;endingPrevious=end;
+  handler.postDelayed(waitingTimeout,5000);
+  try{
+   if(end)current.disconnect();else current.hold();
+   refresh();
+  }catch(RuntimeException e){waitingTimeout.run();}
+ }
+ void checkWaiting(){
+  if(waitingLine==null)return;
+  if(primary!=waitingLine||state(waitingLine)!=Call.STATE_RINGING){clearWaiting();return;}
+  int prior=live.contains(previousLine)?state(previousLine):Call.STATE_DISCONNECTED;
+  if(!readyToAnswer(prior,endingPrevious))return;
+  clearWaiting();
+  if(foregroundLine()==null)try{primary.answer(VideoProfile.STATE_AUDIO_ONLY);}
+  catch(RuntimeException e){unavailable("Unable to answer the waiting call.");}
+ }
  int expectedState;
  final Runnable holdTimeout=()->{
   if(changing==null)return;
@@ -163,6 +204,12 @@ public class Telecom extends InCallService {
  }
  String snapshot(){
   var a=getCallAudioState();
+  if(state(primary)==Call.STATE_RINGING){
+   var current=foregroundLine();
+   String mode=waitingLine!=null?"pending":current==null?"":canToggle(current)?"hold":"end";
+   if(current!=null&&current.getDetails().hasProperty(Call.Details.PROPERTY_NETWORK_IDENTIFIED_EMERGENCY_CALL))mode="protected";
+   return label()+"\t"+Core.safe(name())+"\t"+mode+"\t"+(current==null?"":Core.safe(nameOf(current)));
+  }
   Call h=held();
   String heldName=h==null?"":Core.safe(nameOf(h));
   return label()+"\t"+Core.safe(name())+"\t"+(a!=null&&a.isMuted()?"m":"")+
@@ -181,6 +228,7 @@ public class Telecom extends InCallService {
   Call next=i<0?null:live.get(i);
   if(next!=primary){id=System.nanoTime();Core.event("idle");}
   primary=next;
+  checkWaiting();
   updateProximity();
   if(primary==null){
    nm.cancel(CallAlerts.RINGING);
@@ -191,7 +239,8 @@ public class Telecom extends InCallService {
    CallAlerts.channels(nm);
    var open=PendingIntent.getActivity(this,0,open(),PendingIntent.FLAG_IMMUTABLE);
    var end=button(ring?"reject":"end");
-   var answer=ring?button("answer"):null;
+   var current=ring?foregroundLine():null;
+   var answer=ring?(current!=null&&!canToggle(current)?open:button("answer")):null;
    boolean locked=getSystemService(KeyguardManager.class).isKeyguardLocked()||
      !getSystemService(PowerManager.class).isInteractive();
    try{
@@ -208,8 +257,9 @@ public class Telecom extends InCallService {
  void act(String action){
   Call c=primary;if(c==null)return;
   switch(action){
-   case "answer": if(state(c)==2)c.answer(VideoProfile.STATE_AUDIO_ONLY);break;
-   case "reject": if(state(c)==2)c.reject(false,null);break;
+   case "answer": acceptWaiting(c,false);break;
+   case "endanswer": if(foregroundLine()!=null)acceptWaiting(c,true);break;
+   case "reject": if(state(c)==Call.STATE_RINGING){clearWaiting();c.reject(false,null);}break;
    case "end": if(state(c)!=2)c.disconnect();break;
    case "mute": if(getCallAudioState()!=null)setMuted(!getCallAudioState().isMuted());break;
    case "hold": toggle(c);break;

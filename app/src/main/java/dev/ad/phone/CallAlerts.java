@@ -52,7 +52,7 @@ public final class CallAlerts extends BroadcastReceiver {
    b.setWhen(connectedAt).setUsesChronometer(true).setShowWhen(true);
   if(ring){
    if(full)b.setFullScreenIntent(open,true).setStyle(Notification.CallStyle.forIncomingCall(person,end,answer));
-   else b.addAction(0,"Decline",end).addAction(0,"Answer",answer);
+   else b.addAction(0,"Decline",end).addAction(0,answer==open?"Call options":"Answer",answer);
   }else b.addAction(0,"End call",end);
   return b.build();
  }

@@ -138,6 +138,9 @@ impl Model {
             out.push_str("space\n");
             if mode == "Incoming call" {
                 out.push_str("incoming\n");
+                if !flags.is_empty() {
+                    writeln!(out,"waiting\t{flags}\t{held_name}").unwrap();
+                }
             } else if self.tones {
                 pad(&mut out, "tone");
                 out.push_str("control\tHide\ttones|control\tEnd\tend|gap\t \n");

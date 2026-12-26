@@ -143,6 +143,20 @@ public class DeviceChecks extends Phone {
   check(!Telecom.canToggle(2,cap)&&!Telecom.canToggle(4,0),"unsupported hold");
   Log.i(TAG,"PASS hold and resume capability gates");
  }
+ void callWaiting(){
+  check(!Telecom.readyToAnswer(4,false)&&Telecom.readyToAnswer(3,false),"wait for hold");
+  check(!Telecom.readyToAnswer(3,true)&&!Telecom.readyToAnswer(10,true)&&Telecom.readyToAnswer(7,true),"wait for disconnect");
+  String view=Core.run(1,"Incoming call\tAlex\thold\tSam");
+  check(view.contains("waiting\thold\tSam"),"waiting caller identity");
+  ui.show(view);
+  var controls=new ArrayList<android.view.View>();
+  for(String label:List.of("Hold & Accept","End & Accept","Decline")){
+   controls.clear();
+   ui.root.findViewsWithText(controls,label,android.view.View.FIND_VIEWS_WITH_TEXT);
+   check(!controls.isEmpty(),"missing "+label);
+  }
+  Log.i(TAG,"PASS waiting call options and hold/disconnect confirmation");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -161,6 +175,7 @@ public class DeviceChecks extends Phone {
     alphabet();
     notifications();
     hold();
+    callWaiting();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}
