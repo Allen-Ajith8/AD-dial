@@ -304,17 +304,20 @@ class Ui {
    int prevTab=lastTab;
    lastTab=newTab;activeTab=newTab;lastFilterTitle=filterTitle;lastBanner=banner;wasActive=false;wasIncoming=false;wasTones=false;
    updateTabBar(newTab,tabChanged);
+   // A call can replace the entire stage before a slide finishes.
+   FrameLayout owner=contentStage;
+   Runnable removeOld=()->{if(oldPage!=null&&oldPage.getParent()==owner)owner.removeView(oldPage);};
    if(tabChanged){
     if(newTab==3||prevTab==3){
-     if(oldPage!=null)Motion.springSlideOut(oldPage,0f,-dp(14),0.975f,()->contentStage.removeView(oldPage));
+     if(oldPage!=null)Motion.springSlideOut(oldPage,0f,-dp(14),0.975f,removeOld);
      Motion.springSlideIn(newPage,0f,dp(20),0.975f,0);
     }else{
      float dir=newTab>prevTab?1f:-1f;
-     if(oldPage!=null)Motion.springSlideOut(oldPage,-dir*dp(32),0f,0.975f,()->contentStage.removeView(oldPage));
+     if(oldPage!=null)Motion.springSlideOut(oldPage,-dir*dp(32),0f,0.975f,removeOld);
      Motion.springSlideIn(newPage,dir*dp(36),0f,0.975f,0);
     }
    }else if(filterChanged){
-    if(oldPage!=null)Motion.springSlideOut(oldPage,0f,-dp(12),0.98f,()->contentStage.removeView(oldPage));
+    if(oldPage!=null)Motion.springSlideOut(oldPage,0f,-dp(12),0.98f,removeOld);
     Motion.springSlideIn(newPage,0f,dp(16),0.98f,0);
    }
    return;

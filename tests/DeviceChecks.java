@@ -343,6 +343,15 @@ public class DeviceChecks extends Phone {
    &&"Call ended · 01:03".equals(art.ended),"inline end status on original poster");
   Log.i(TAG,"PASS call ended display, elapsed duration and one-second Live Alert");
  }
+ void interruptedTabs(){
+  String fixture="idle\t\tdnfrp\nC\tAlex\t5550000\t0\t5550000\tk\nC\tZed\t5552222\t0\t5552222\tz\nR\tJamie\t5551111\t1\tToday\t1\n";
+  Core.event("tab:0");ui.show(Core.run(1,fixture));
+  Core.event("tab:1");ui.show(Core.run(1,fixture));
+  Core.event("tab:2");ui.show(Core.run(1,fixture));
+  ui.show(Core.run(1,"Incoming call\tAlex\t\t"));
+  check(ui.active&&ui.contentStage==null,"incoming call replaces animated pages");
+  Core.event("tab:0");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -352,6 +361,7 @@ public class DeviceChecks extends Phone {
   ui.root.addView(status,-1,-1);
   ui.root.post(()->{
    try{
+    interruptedTabs();
     contacts();
     animations();
     recents();
@@ -372,6 +382,7 @@ public class DeviceChecks extends Phone {
     ui.root.postDelayed(()->{
      try{
       check(showingEnd,"end screen vanished early");
+      Log.i(TAG,"PASS incoming call interrupted tab animations");
       ui.root.postDelayed(()->{
        try{
         boolean locked=getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
