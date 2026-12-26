@@ -301,10 +301,10 @@ public class DeviceChecks extends Phone {
   studio.art.setBounds(0,0,200,420);
   studio.art.draw(new android.graphics.Canvas(android.graphics.Bitmap.createBitmap(200,420,android.graphics.Bitmap.Config.ARGB_8888)));
   Posters.save(this,"sample",photo);
-  Posters.saveMask(this,"sample",mask);
+  Posters.saveMasks(this,"sample",mask,mask);
   PosterCrop.write(this,"sample",crop);
   var loaded=Posters.read(this,"sample");
-  check(loaded.crop().equals(crop)&&loaded.image().getWidth()==320&&loaded.mask()!=null,"frame and depth persistence");
+  check(loaded.crop().equals(crop)&&loaded.image().getWidth()==320&&loaded.isHybrid(),"frame and depth persistence");
   studio.apply(null);
   check(studio.crop().equals(PosterCrop.CENTER),"poster reset");
   Log.i(TAG,"PASS zoom, drag, crop bounds, mask rendering, persisted framing and reset");
