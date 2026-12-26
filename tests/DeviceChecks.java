@@ -121,6 +121,11 @@ public class DeviceChecks extends Phone {
   Log.i(TAG,"PASS continuous alphabet drag across empty sections to last contact");
  }
  void notifications(){
+  check(Telecom.needsCallScreen(false,true,4,false,false),"failed alert fallback");
+  check(Telecom.needsCallScreen(true,false,4,false,false),"blocked alerts fallback");
+  check(Telecom.needsCallScreen(true,true,2,false,false),"low priority fallback");
+  check(Telecom.needsCallScreen(true,true,4,true,false),"locked fallback");
+  check(!Telecom.needsCallScreen(true,true,4,false,false)&&!Telecom.needsCallScreen(true,true,4,true,true),"avoid duplicate screens");
   var pi=android.app.PendingIntent.getActivity(this,22,new Intent(this,DeviceChecks.class),android.app.PendingIntent.FLAG_IMMUTABLE);
   for(boolean full:new boolean[]{true,false}){
    var accept=android.app.PendingIntent.getActivity(this,23,new Intent(this,DeviceChecks.class),android.app.PendingIntent.FLAG_IMMUTABLE);

@@ -35,7 +35,10 @@ public class Telecom extends InCallService {
  }
  Call silenced;
  String ringChannel;
- boolean alertAvailable;
+ Call fallbackShown;
+ static boolean needsCallScreen(boolean posted,boolean enabled,int importance,boolean locked,boolean full){
+  return !posted||!enabled||importance<NotificationManager.IMPORTANCE_HIGH||(locked&&!full);
+ }
  boolean muted;
  final Map<Call,String> lookupNumbers=new IdentityHashMap<>(),contactNames=new IdentityHashMap<>();
  final Map<Call,String> networkKeys=new IdentityHashMap<>(),networkNames=new IdentityHashMap<>();
@@ -371,6 +374,7 @@ public class Telecom extends InCallService {
   int i=Integer.parseInt(Core.run(2,live.stream().map(c->c.getParent()==null?""+state(c):"7").collect(Collectors.joining(","))));
   Call next=i<0?null:live.get(i);
   if(next!=primary){
+   fallbackShown=null;
    nm.cancel(CallAlerts.RINGING);
    ringChannel=null;silenced=null;
    id=System.nanoTime();Core.event("idle");
@@ -379,7 +383,6 @@ public class Telecom extends InCallService {
   checkWaiting();
   updateProximity();
   if(primary==null){
-   alertAvailable=false;
    nm.cancel(CallAlerts.RINGING);
    nm.cancel(CallAlerts.ACTIVE);
    if(previous!=null&&instance==this)showEnd(previous,nm);
@@ -396,15 +399,25 @@ public class Telecom extends InCallService {
    boolean locked=getSystemService(KeyguardManager.class).isKeyguardLocked()||
      !getSystemService(PowerManager.class).isInteractive();
    var settings=nm.getNotificationChannel(channel);
-   alertAvailable=ring&&nm.areNotificationsEnabled()&&settings!=null&&settings.getImportance()>=NotificationManager.IMPORTANCE_DEFAULT;
+   boolean full=ring&&locked&&nm.canUseFullScreenIntent();
+   boolean posted=false;
    try{
     nm.notify(ring?CallAlerts.RINGING:CallAlerts.ACTIVE,
-      CallAlerts.call(this,ring,ring&&locked&&nm.canUseFullScreenIntent(),name(),label(),open,end,answer,
+      CallAlerts.call(this,ring,full,name(),label(),open,end,answer,
         primary.getDetails().getConnectTimeMillis(),channel,ring?null:alertControls()));
-   }catch(SecurityException|IllegalArgumentException ex){
+    posted=true;
+   }catch(RuntimeException ex){
+    full=false;
     if(ring)try{
      nm.notify(CallAlerts.RINGING,CallAlerts.call(this,true,false,name(),label(),open,end,answer,0,channel,null));
-    }catch(SecurityException|IllegalArgumentException ignored){alertAvailable=false;}
+     posted=true;
+    }catch(RuntimeException ignored){}
+   }
+   if(ring&&fallbackShown!=primary&&needsCallScreen(posted,nm.areNotificationsEnabled(),
+      settings==null?NotificationManager.IMPORTANCE_NONE:settings.getImportance(),locked,full)){
+    fallbackShown=primary;
+    if(Phone.visible==null)try{startActivity(open());}
+    catch(RuntimeException e){android.util.Log.w("ADPhone","Incoming screen launch unavailable");}
    }
   }
   if(Phone.visible!=null)Phone.visible.render();
