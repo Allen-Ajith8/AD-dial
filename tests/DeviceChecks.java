@@ -224,6 +224,23 @@ public class DeviceChecks extends Phone {
   c.close();
   Log.i(TAG,"PASS ColorOS contact projection and explicit row selection");
  }
+ void outputDevices(){
+  var ear=new android.telecom.CallEndpoint("Phone",1,new android.os.ParcelUuid(UUID.randomUUID()));
+  var speaker=new android.telecom.CallEndpoint("Speaker",4,new android.os.ParcelUuid(UUID.randomUUID()));
+  var car=new android.telecom.CallEndpoint("Car Audio",2,new android.os.ParcelUuid(UUID.randomUUID()));
+  var buds=new android.telecom.CallEndpoint("OnePlus Buds",2,new android.os.ParcelUuid(UUID.randomUUID()));
+  var pair=List.of(ear,speaker);
+  check(AudioOutputs.alternative(AudioOutputs.list(pair,ear,null)).endpoint()==speaker,"speaker switch");
+  check(AudioOutputs.alternative(AudioOutputs.list(pair,speaker,null)).endpoint()==ear,"earpiece switch");
+  check(AudioOutputs.alternative(AudioOutputs.list(pair,null,null))==null,"no guessed route");
+  var all=List.of(ear,speaker,car,buds);
+  check(AudioOutputs.alternative(AudioOutputs.list(all,car,null))==null,"picker with multiple devices");
+  check(AudioOutputs.current(AudioOutputs.list(all,car,null))==AudioOutputs.Kind.CAR,"car");
+  check(AudioOutputs.current(AudioOutputs.list(all,buds,null))==AudioOutputs.Kind.HEADSET,"earbuds");
+  var legacy=AudioOutputs.list(List.of(),null,new android.telecom.CallAudioState(false,4,12));
+  check(AudioOutputs.current(legacy)==AudioOutputs.Kind.HEADSET&&AudioOutputs.alternative(legacy).kind()==AudioOutputs.Kind.SPEAKER,"wired fallback");
+  Log.i(TAG,"PASS two-way audio toggle, multi-device picker, car, earbuds and wired routes");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -248,6 +265,7 @@ public class DeviceChecks extends Phone {
     perNumberRing();
     poster();
     providerColumns();
+    outputDevices();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}

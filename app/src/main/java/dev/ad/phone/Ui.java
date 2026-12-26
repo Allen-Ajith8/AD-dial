@@ -673,8 +673,10 @@ class Ui {
    var f=part.split("\t",-1);
    if(f[0].equals("gap")){strip.addView(new Space(p),dp(cell),1);continue;}
    String title=f[1],action=f[2];
+   var output=action.equals("audio")&&Telecom.instance!=null?AudioOutputs.current(Telecom.instance.outputs()):null;
+   if(output!=null)title=output.label;
    boolean selected=Set.of("Unmute","Speaker","Resume").contains(title);
-   String symbol=title.equals("Resume")?"resume":action.equals("tones")?"Keypad":action;
+   String symbol=output!=null?output.glyph:title.equals("Resume")?"resume":action.equals("tones")?"Keypad":action;
    int color=switch(action){
     case "reject","end" -> 0xfffa3534;
     case "answer" -> 0xff25ca55;

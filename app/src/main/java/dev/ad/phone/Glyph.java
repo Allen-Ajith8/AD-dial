@@ -181,6 +181,32 @@ final class Glyph extends Drawable {
     c.restoreToCount(layer);
     break;
    }
+   case "earpiece":{
+    ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(1.95f);
+    c.drawRoundRect(5.6f,1.8f,18.4f,22.2f,3,3,ink);
+    c.drawLine(10,4.7f,14,4.7f,ink);c.drawLine(10,19.4f,14,19.4f,ink);
+    break;
+   }
+   case "headphones":{
+    ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(2.3f);
+    c.drawArc(2.5f,3,21.5f,22,180,180,false,ink);
+    c.drawLine(2.5f,12,2.5f,17,ink);c.drawLine(21.5f,12,21.5f,17,ink);
+    ink.setStyle(Paint.Style.FILL);c.drawRoundRect(1.5f,12,7.5f,21,2.5f,2.5f,ink);
+    c.drawRoundRect(16.5f,12,22.5f,21,2.5f,2.5f,ink);
+    break;
+   }
+   case "car":{
+    ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(2.1f);
+    var roof=new Path();roof.moveTo(3,11);roof.lineTo(6,4.7f);roof.lineTo(18,4.7f);roof.lineTo(21,11);
+    c.drawPath(roof,ink);c.drawRoundRect(2,10,22,18,2,2,ink);
+    c.drawLine(4,18,4,20,ink);c.drawLine(20,18,20,20,ink);
+    c.drawLine(5,14,7,14,ink);c.drawLine(17,14,19,14,ink);break;
+   }
+   case "bluetooth":{
+    ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(2);
+    var path=new Path();path.moveTo(5,6);path.lineTo(18,17);path.lineTo(11,22);
+    path.lineTo(11,2);path.lineTo(18,7);path.lineTo(5,18);c.drawPath(path,ink);break;
+   }
    case "audio":{
     Path spk=new Path();
     spk.moveTo(2.4f,9.2f);spk.lineTo(6.2f,9.2f);spk.lineTo(11.0f,4.6f);

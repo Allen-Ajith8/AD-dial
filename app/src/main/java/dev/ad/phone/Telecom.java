@@ -136,7 +136,29 @@ public class Telecom extends InCallService {
   return (s==Call.STATE_ACTIVE||s==Call.STATE_HOLDING)
     &&!primary.getDetails().hasProperty(Call.Details.PROPERTY_NETWORK_IDENTIFIED_EMERGENCY_CALL);
  }
- public void onCallEndpointChanged(CallEndpoint callEndpoint){activeEndpoint=callEndpoint;refresh();}
+ public void onCallEndpointChanged(CallEndpoint callEndpoint){
+  activeEndpoint=callEndpoint;
+  if(Phone.visible!=null)Phone.visible.closeAudioPicker();
+  refresh();
+ }
+ List<AudioOutputs.Output> outputs(){
+  return AudioOutputs.list(endpoints,activeEndpoint!=null?activeEndpoint:getCurrentCallEndpoint(),getCallAudioState());
+ }
+ void route(long expectedId,AudioOutputs.Output out){
+  if(instance!=this||primary==null||id!=expectedId||state(primary)==Call.STATE_RINGING)return;
+  Runnable failed=()->{
+   if(id!=expectedId||instance!=this)return;
+   if(Phone.visible!=null)Phone.visible.audioFailed();
+   else android.widget.Toast.makeText(this,"Audio device unavailable",android.widget.Toast.LENGTH_SHORT).show();
+  };
+  try{
+   if(!outputs().contains(out)){failed.run();return;}
+   if(out.active())return;
+   if(out.endpoint()!=null)selectEndpoint(out.endpoint(),failed);
+   else if(out.bluetooth()!=null)requestBluetoothAudio(out.bluetooth());
+   else setAudioRoute(out.route());
+  }catch(RuntimeException ex){failed.run();}
+ }
  public void onAvailableCallEndpointsChanged(List<CallEndpoint> availableEndpoints){
   List<CallEndpoint> next=availableEndpoints==null?List.of():new ArrayList<>(availableEndpoints);
   if(!endpoints.equals(next)&&Phone.visible!=null)Phone.visible.closeAudioPicker();

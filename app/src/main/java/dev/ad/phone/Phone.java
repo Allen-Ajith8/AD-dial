@@ -55,10 +55,6 @@ public class Phone extends Activity {
   audioPicker=new ActionSheet(this,"Audio",null,options);
   showSheet(audioPicker);
  }
- void routeAudio(Telecom t,long expectedId,Runnable change){
-  if(t!=Telecom.instance||t.primary==null||expectedId!=t.id)return;
-  try{change.run();}catch(RuntimeException e){audioFailed();}
- }
  void audioFailed(){
   message("Couldn’t switch audio. Reopen Audio and choose an available device.");
  }
@@ -257,6 +253,8 @@ public class Phone extends Activity {
  void settings(){
   var options=new ArrayList<ActionSheet.Option>();
   options.add(ActionSheet.Option.of("Default Ringtone",()->rings.choose(RingSettings.DEFAULT)));
+  if(!granted(BLUETOOTH_CONNECT))options.add(ActionSheet.Option.of("Identify Bluetooth Devices",()->
+    requestPermissions(new String[]{BLUETOOTH_CONNECT},83)));
   var nm=getSystemService(NotificationManager.class);
   if(Build.VERSION.SDK_INT>=36){
    options.add(ActionSheet.Option.of("Live Alerts",nm.canPostPromotedNotifications(),()->{
@@ -329,55 +327,12 @@ public class Phone extends Activity {
     case "audio":{
      if(t==null||t.primary==null)return;
      long callId=t.id;
-     List<ActionSheet.Option> audioOpts=new ArrayList<>();
-     if(!t.endpoints.isEmpty()){
-      for(CallEndpoint ep:t.endpoints){
-       String epName=ep.getEndpointName().toString().trim();
-       if(epName.isEmpty()){
-        epName=switch(ep.getEndpointType()){
-         case CallEndpoint.TYPE_EARPIECE -> "Phone";
-         case CallEndpoint.TYPE_BLUETOOTH -> "Bluetooth";
-         case CallEndpoint.TYPE_WIRED_HEADSET -> "Headset";
-         case CallEndpoint.TYPE_SPEAKER -> "Speaker";
-         default -> "Audio";
-        };
-       }
-       boolean checked=ep.equals(t.activeEndpoint);
-       CallEndpoint chosen=ep;
-       audioOpts.add(ActionSheet.Option.of(epName,checked,()->routeAudio(t,callId,
-        ()->t.selectEndpoint(chosen,()->{if(t.id==callId&&visible==this)audioFailed();}))));
-      }
-      showAudioPicker(audioOpts);
-      return;
-     }
-     var audio=t.getCallAudioState();
-     if(audio==null){audioFailed();return;}
-     var btDevices=audio.getSupportedBluetoothDevices();
-     boolean hasBtDevices=btDevices!=null&&!btDevices.isEmpty();
-     if(hasBtDevices){
-      var activeBt=audio.getActiveBluetoothDevice();
-      for(var dev:btDevices){
-       String label="Bluetooth";
-       try{if(dev.getName()!=null&&!dev.getName().isBlank())label=dev.getName();}catch(SecurityException ignored){}
-       boolean checked=audio.getRoute()==CallAudioState.ROUTE_BLUETOOTH&&dev.equals(activeBt);
-       var chosen=dev;
-       audioOpts.add(ActionSheet.Option.of(label,checked,()->routeAudio(t,callId,()->t.requestBluetoothAudio(chosen))));
-      }
-     }
-     for(int route:new int[]{CallAudioState.ROUTE_EARPIECE,CallAudioState.ROUTE_BLUETOOTH,CallAudioState.ROUTE_WIRED_HEADSET,CallAudioState.ROUTE_SPEAKER}){
-      if(route==CallAudioState.ROUTE_BLUETOOTH&&hasBtDevices)continue;
-      if((route&audio.getSupportedRouteMask())!=0){
-       String label=switch(route){
-        case CallAudioState.ROUTE_EARPIECE -> "Earpiece";
-        case CallAudioState.ROUTE_BLUETOOTH -> "Bluetooth";
-        case CallAudioState.ROUTE_WIRED_HEADSET -> "Headset";
-        default -> "Speaker";
-       };
-       int r=route;
-       audioOpts.add(ActionSheet.Option.of(label,route==audio.getRoute(),()->routeAudio(t,callId,()->t.setAudioRoute(r))));
-      }
-     }
-     showAudioPicker(audioOpts);return;
+     var outputs=t.outputs();
+     var other=AudioOutputs.alternative(outputs);
+     if(other!=null){t.route(callId,other);return;}
+     List<ActionSheet.Option> options=new ArrayList<>();
+     for(var output:outputs)options.add(ActionSheet.Option.of(output.title(),output.active(),()->t.route(callId,output)));
+     showAudioPicker(options);return;
     }
     case "sim":
      if(t==null||t.primary==null)return;
