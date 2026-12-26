@@ -200,7 +200,7 @@ final class ContactDetails extends Dialog {
     }
     if(!id.isBlank()){
      editContact.setVisibility(View.VISIBLE);
-     editContact.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.editContact(id,name,phones.get(0).raw());});
+     editContact.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.editContact(id,name,number);});
     }
     posterSlot.removeAllViews();
     var edit=new LinearLayout(p);edit.setGravity(Gravity.CENTER_VERTICAL);

@@ -1,0 +1,57 @@
+package dev.ad.phone;
+import android.content.*;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.ContactsContract.Data;
+import android.provider.ContactsContract.CommonDataKinds;
+import android.util.Log;
+import java.util.*;
+
+// Separate APK, no device permissions. Never writes the phone's contacts or call log.
+public class DeviceChecks extends Phone {
+ static final String TAG="AdPhoneChecks";
+ boolean started;
+ static void check(boolean ok,String what){
+  if(!ok)throw new AssertionError(what);
+ }
+ static class Fixture extends ContentProvider {
+  Map<Long,String> data=new HashMap<>(Map.of(1L,"Alex",2L,"5550100",3L,"5550199"));
+  public int update(Uri uri,ContentValues values,String selection,String[] args){
+   check((Data.DATA_VERSION+"=?").equals(selection)&&args[0].equals("7"),"version guard");
+   data.put(ContentUris.parseId(uri),values.getAsString(Data.DATA1));return 1;
+  }
+  public boolean onCreate(){return true;}
+  public String getType(Uri u){return null;}
+  public int delete(Uri u,String s,String[] a){throw new AssertionError();}
+  public Uri insert(Uri u,ContentValues v){throw new AssertionError("unexpected insert");}
+  public Cursor query(Uri u,String[] p,String s,String[] a,String o){return null;}
+ }
+ static void contacts() throws Exception {
+  String mime=CommonDataKinds.Phone.CONTENT_ITEM_TYPE;
+  var name=new ContactEdit.Field(1,1,"Alex",7,false,CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE);
+  var first=new ContactEdit.Field(2,1,"5550100",7,false,mime);
+  var second=new ContactEdit.Field(3,1,"555-0199",7,false,mime);
+  var locked=new ContactEdit.Field(4,2,"555-0199",7,true,mime);
+  var store=new Fixture();
+  var entry=ContactEdit.select(List.of(name),List.of(first,second),"5550199");
+  for(var op:ContactEdit.changes(entry,"Sam","5550188"))op.apply(store,new ContentProviderResult[0],0);
+  check(store.data.equals(Map.of(1L,"Sam",2L,"5550100",3L,"5550188")),"second phone only");
+  for(var rows:List.of(List.of(first,locked),List.of(first),List.of(second,second))){
+   try{ContactEdit.select(List.of(name),rows,"5550199");throw new AssertionError("unsafe edit");}
+   catch(IllegalStateException expected){}
+  }
+  check(ContactEdit.changes(null,"Sam","5550188").size()==3,"explicit new contact");
+  Log.i(TAG,"PASS selected phone, version guard, read-only, missing, ambiguous and new contact");
+ }
+ @Override void reload(){
+  if(started)return;
+  started=true;
+  ui.show(Core.run(1,"idle\t\tdnfrp\n"));
+  ui.root.post(()->{
+   try{
+    contacts();
+    Log.i(TAG,"ALL PASS");
+   }catch(Throwable e){Log.e(TAG,"FAIL",e);}
+  });
+ }
+}

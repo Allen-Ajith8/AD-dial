@@ -69,14 +69,14 @@ final class ContactEdit extends Dialog {
       if(!isShowing())return;
       entry=found;
       if(found.name()!=null)name.setText(found.name().value());
-      if(found.phone()!=null)number.setText(found.phone().value());
+      number.setText(found.phone().value());
       enabled(true);
      });
     }catch(Exception e){
      p.runOnUiThread(()->{
       if(!isShowing())return;
-      entry=new Entry(null,null);
-      enabled(true);
+      dismiss();
+      p.message("This number is read-only, unavailable or ambiguous. Reopen the contact to try again.");
      });
     }
    });
@@ -99,10 +99,7 @@ final class ContactEdit extends Dialog {
   return input;
  }
  void enabled(boolean yes){
-  done.setEnabled(yes);done.setAlpha(yes?1:.45f);name.setEnabled(yes);number.setEnabled(yes);
- }
- static String digitsOnly(String s){
-  return s==null?"":s.replaceAll("[^0-9]","");
+  done.setEnabled(yes);done.setAlpha(yes?1:.45f);name.setEnabled(yes&&(entry==null||entry.name()==null||!entry.name().readOnly()));number.setEnabled(yes);
  }
  static long resolveContactId(Context ctx,String key){
   if(key==null||key.isBlank())return -1;
@@ -133,34 +130,29 @@ final class ContactEdit extends Dialog {
     else phones.add(f);
    }
   }
-  String targetDigits=digitsOnly(digits);
+  return select(names,phones,digits);
+ }
+ static Entry select(List<Field> names,List<Field> phones,String digits){
+  String target=PhoneNumberUtils.stripSeparators(digits);
+  if(target==null||target.isBlank())throw new IllegalStateException();
   Field selected=null;
   for(Field f:phones){
-   boolean match=PhoneNumberUtils.compare(ctx,f.value(),digits)||(!targetDigits.isEmpty()&&targetDigits.equals(digitsOnly(f.value())));
-   if(match&&!f.readOnly()){selected=f;break;}
-   if(match&&selected==null)selected=f;
+   if(!target.equals(PhoneNumberUtils.stripSeparators(f.value()))||f.readOnly())continue;
+   if(selected!=null)throw new IllegalStateException();
+   selected=f;
   }
-  if(selected==null||selected.readOnly()){
-   for(Field f:phones){
-    if(!f.readOnly()){selected=f;break;}
-   }
-  }
-  if(selected==null||selected.readOnly()){
-   return new Entry(null,null);
-  }
+  if(selected==null)throw new IllegalStateException();
   Field match=null;
   for(Field f:names){
-   if(f.raw()==selected.raw()&&!f.readOnly()){match=f;break;}
-  }
-  if(match==null){
-   for(Field f:names){
-    if(!f.readOnly()){match=f;break;}
-   }
+   if(f.raw()==selected.raw()){match=f;break;}
   }
   return new Entry(match,selected);
  }
  static ContentProviderOperation update(Field field,String value){
+  if(field.readOnly())throw new IllegalStateException();
   var op=ContentProviderOperation.newUpdate(ContentUris.withAppendedId(Data.CONTENT_URI,field.id()))
+    .withSelection(Data.DATA_VERSION+"=?",new String[]{Long.toString(field.version())})
+    .withExpectedCount(1)
     .withValue(Data.DATA1,value);
   if(CONTENT_ITEM_TYPE.equals(field.mime())){
    op.withValue(Phone.NORMALIZED_NUMBER,null);
@@ -173,7 +165,7 @@ final class ContactEdit extends Dialog {
  }
  static ArrayList<ContentProviderOperation> changes(Entry entry,String full,String phone){
   ArrayList<ContentProviderOperation> ops=new ArrayList<>();
-  if(entry==null||entry.phone()==null){
+  if(entry==null){
    ops.add(ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
      .withValue(RawContacts.ACCOUNT_NAME,null).withValue(RawContacts.ACCOUNT_TYPE,null).build());
    ops.add(ContentProviderOperation.newInsert(Data.CONTENT_URI).withValueBackReference(Data.RAW_CONTACT_ID,0)
@@ -209,7 +201,7 @@ final class ContactEdit extends Dialog {
    try{
     var ops=changes(entry,full,digits);
     if(!ops.isEmpty())p.getContentResolver().applyBatch(ContactsContract.AUTHORITY,ops);
-    String id=Posters.lookup(p,digits);
+    String id=lookup.isEmpty()?Posters.lookup(p,digits):lookup;
     p.runOnUiThread(()->{
      if(!isShowing())return;
      dismiss();
