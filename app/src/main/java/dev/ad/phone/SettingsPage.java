@@ -34,6 +34,19 @@ final class SettingsPage extends Dialog {
  final ScrollView scroll;
  final TextView heading;
  String screen="Settings";
+ static final String[] replies={"Can I call you later?","I’m on my way.","I can’t talk right now."};
+ void editReply(int i){
+  var input=new android.widget.EditText(p);input.setTextColor(u.white);
+  input.setText(prefs().getString("sms"+i,replies[i]));input.setMaxLines(3);
+  input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(160)});
+  input.setPadding(u.dp(16),u.dp(12),u.dp(16),u.dp(12));
+  p.showSheet(new ActionSheet(p,"Edit quick reply",input,List.of(
+    ActionSheet.Option.of("Save",()->{
+     String value=input.getText().toString().trim();
+     if(value.isEmpty()){p.message("Enter a reply.");return;}
+     prefs().edit().putString("sms"+i,value).apply();rebuild();
+    }),ActionSheet.Option.of("Restore default",()->{prefs().edit().remove("sms"+i).apply();rebuild();}))));
+ }
  int rootScroll;
  android.content.SharedPreferences prefs(){return p.getSharedPreferences("calling",0);}
  void navigate(String next){
@@ -166,6 +179,12 @@ final class SettingsPage extends Dialog {
     showPopup(v,choices);
    });
    hint("Answers a single voice call only while Bluetooth or wired headphones are the active call audio route. Silencing the ringer cancels auto-answer.");
+   var sms=group("REPLY WITH SMS");
+   for(int i=0;i<replies.length;i++){
+    int index=i;
+    link(sms,prefs().getString("sms"+i,replies[i]),()->editReply(index));
+   }
+   hint("Tap Message on an incoming call to open a draft. You choose when to send.");
    var power=group("SYSTEM");
    link(power,"Power Button & Accessibility",()->system(Settings.ACTION_ACCESSIBILITY_SETTINGS));
    hint("Look for Power button ends call in Accessibility. Lift to ear depends on your phone’s gesture settings.");

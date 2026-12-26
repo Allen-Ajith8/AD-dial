@@ -87,8 +87,26 @@ public class Phone extends Activity {
   message("Couldn’t switch audio. Reopen Audio and choose an available device.");
  }
  long sheetCallId;
+ ActionSheet smsSheet;
+ long smsId;
+ void reply(Telecom t,String number){
+  if(smsSheet!=null)return;
+  long token=t.id;smsId=token;
+  var items=new ArrayList<ActionSheet.Option>();
+  for(int i=0;i<=SettingsPage.replies.length;i++){
+   String text=i==SettingsPage.replies.length?"":getSharedPreferences("calling",0).getString("sms"+i,SettingsPage.replies[i]);
+   items.add(ActionSheet.Option.of(text.isEmpty()?"Write a message":text,()->{
+    if(Telecom.instance!=t||t.id!=token||t.primary==null||Telecom.state(t.primary)!=Call.STATE_RINGING||!number.equals(Telecom.number(t.primary)))return;
+    try{startActivity(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null)).putExtra("sms_body",text));}
+    catch(RuntimeException e){message("No messaging app available.");}
+   }));
+  }
+  smsSheet=new ActionSheet(this,"Reply with SMS",null,items);
+  smsSheet.setOnDismissListener(d->{if(smsSheet==d)smsSheet=null;});smsSheet.show();
+ }
  String pendingDeleteIds;
  void syncSheet(long currentCallId,boolean ringing){
+  if(smsSheet!=null&&(!ringing||smsId!=currentCallId))smsSheet.dismiss();
   if(sheet!=null&&(ringing||sheetCallId!=currentCallId)){
    sheet.dismiss();
    sheet=null;
@@ -127,6 +145,7 @@ public class Phone extends Activity {
   details.show();
  }
  protected void onDestroy(){
+  if(smsSheet!=null)smsSheet.dismiss();
   finishAdd(false);
   if(ui!=null)ui.root.removeCallbacks(endTimeout);
   if(tones!=null)tones.release();
@@ -354,7 +373,7 @@ public class Phone extends Activity {
      String number=Telecom.number(t.primary);
      if(cmd.equals("message")){
       if(number.isBlank())return;
-      startActivity(new Intent(Intent.ACTION_SENDTO,Uri.fromParts("smsto",number,null)));
+      reply(t,number);
      }else{
       long when=System.currentTimeMillis()+3600000;
       startActivity(new Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI)
