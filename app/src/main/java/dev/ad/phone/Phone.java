@@ -18,6 +18,7 @@ public class Phone extends Activity {
  Ui ui;
  Tones tones;
  PosterEditor editor;
+ RingSettings rings;
  ContactDetails details;
  ContactEdit editing;
  ActionSheet sheet;
@@ -104,6 +105,7 @@ public class Phone extends Activity {
   CallAlerts.channels(getSystemService(NotificationManager.class));
   tones=new Tones(this);
   editor=new PosterEditor(this,b);
+  rings=new RingSettings(this,b);
   ui=new Ui(this);
   setContentView(ui.root);
   ui.root.setOnApplyWindowInsetsListener((v,w)->{
@@ -112,9 +114,12 @@ public class Phone extends Activity {
   });
   receive(getIntent());
  }
- protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);editor.saveState(state);}
+ protected void onSaveInstanceState(Bundle state){
+  super.onSaveInstanceState(state);editor.saveState(state);state.putString("ringTarget",rings.target);
+ }
  protected void onActivityResult(int req,int result,Intent data){
   super.onActivityResult(req,result,data);
+  if(req==RingSettings.FILE||req==RingSettings.PICK)rings.result(req,result,data);
   if(req==42&&result==RESULT_OK&&data!=null&&data.getData()!=null)editor.picked(data.getData());
  }
  public void onNewIntent(Intent i){super.onNewIntent(i);receive(i);if(visible==this)reload();}
@@ -241,6 +246,7 @@ public class Phone extends Activity {
  }
  void settings(){
   var options=new ArrayList<ActionSheet.Option>();
+  options.add(ActionSheet.Option.of("Default Ringtone",()->rings.choose(RingSettings.DEFAULT)));
   var nm=getSystemService(NotificationManager.class);
   if(Build.VERSION.SDK_INT>=36){
    options.add(ActionSheet.Option.of("Live Alerts",nm.canPostPromotedNotifications(),()->{

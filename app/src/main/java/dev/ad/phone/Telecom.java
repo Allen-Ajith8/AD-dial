@@ -10,6 +10,27 @@ import java.util.stream.Collectors;
 public class Telecom extends InCallService {
  static Telecom instance;
  Call primary;
+ Call silenced;
+ String ringChannel;
+ public void onSilenceRinger(){
+  if(primary==null||state(primary)!=Call.STATE_RINGING)return;
+  silenced=primary;
+  getSystemService(NotificationManager.class).cancel(CallAlerts.RINGING);
+  refresh();
+ }
+ String incomingChannel(){
+  var extras=primary.getDetails().getExtras();
+  if(primary==silenced||foregroundLine()!=null||held()!=null||
+    (extras!=null&&extras.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED)))return "incoming";
+  if(ringChannel==null){
+   try{ringChannel=RingSettings.channel(this,RingSettings.resolve(this,RingSettings.DEFAULT));}
+   catch(RuntimeException e){
+    try{ringChannel=RingSettings.channel(this,android.provider.Settings.System.DEFAULT_RINGTONE_URI);}
+    catch(RuntimeException unavailable){return "incoming";}
+   }
+  }
+  return ringChannel;
+ }
  long id;
  CallEndpoint activeEndpoint;
  List<CallEndpoint> endpoints=List.of();
@@ -226,7 +247,11 @@ public class Telecom extends InCallService {
   var nm=getSystemService(NotificationManager.class);
   int i=Integer.parseInt(Core.run(2,live.stream().map(c->c.getParent()==null?""+state(c):"7").collect(Collectors.joining(","))));
   Call next=i<0?null:live.get(i);
-  if(next!=primary){id=System.nanoTime();Core.event("idle");}
+  if(next!=primary){
+   nm.cancel(CallAlerts.RINGING);
+   ringChannel=null;silenced=null;
+   id=System.nanoTime();Core.event("idle");
+  }
   primary=next;
   checkWaiting();
   updateProximity();
@@ -235,6 +260,7 @@ public class Telecom extends InCallService {
    nm.cancel(CallAlerts.ACTIVE);
   }else{
    boolean ring=state(primary)==Call.STATE_RINGING;
+   String channel=ring?incomingChannel():"ongoing";
    nm.cancel(ring?CallAlerts.ACTIVE:CallAlerts.RINGING);
    CallAlerts.channels(nm);
    var open=PendingIntent.getActivity(this,0,open(),PendingIntent.FLAG_IMMUTABLE);
@@ -245,10 +271,10 @@ public class Telecom extends InCallService {
      !getSystemService(PowerManager.class).isInteractive();
    try{
     nm.notify(ring?CallAlerts.RINGING:CallAlerts.ACTIVE,
-      CallAlerts.call(this,ring,ring&&locked&&nm.canUseFullScreenIntent(),name(),label(),open,end,answer,primary.getDetails().getConnectTimeMillis()));
+      CallAlerts.call(this,ring,ring&&locked&&nm.canUseFullScreenIntent(),name(),label(),open,end,answer,primary.getDetails().getConnectTimeMillis(),channel));
    }catch(SecurityException|IllegalArgumentException ex){
     if(ring)try{
-     nm.notify(CallAlerts.RINGING,CallAlerts.call(this,true,false,name(),label(),open,end,answer,0));
+     nm.notify(CallAlerts.RINGING,CallAlerts.call(this,true,false,name(),label(),open,end,answer,0,channel));
     }catch(SecurityException|IllegalArgumentException ignored){}
    }
   }

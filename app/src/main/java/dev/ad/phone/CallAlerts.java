@@ -37,9 +37,9 @@ public final class CallAlerts extends BroadcastReceiver {
   return true;
  }
  static Notification call(Context ctx,boolean ring,boolean full,String name,String label,PendingIntent open,
-                          PendingIntent end,PendingIntent answer,long connectedAt){
+                          PendingIntent end,PendingIntent answer,long connectedAt,String channel){
   var person=new Person.Builder().setName(name.isBlank()?"Unknown caller":name).setImportant(true).build();
-  var b=new Notification.Builder(ctx,ring?"incoming":"ongoing")
+  var b=new Notification.Builder(ctx,channel)
     .setSmallIcon(android.R.drawable.sym_action_call).setCategory(Notification.CATEGORY_CALL)
     .setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
     .setContentIntent(open).setContentText(label).setContentTitle(person.getName());
@@ -54,7 +54,9 @@ public final class CallAlerts extends BroadcastReceiver {
    if(full)b.setFullScreenIntent(open,true).setStyle(Notification.CallStyle.forIncomingCall(person,end,answer));
    else b.addAction(0,"Decline",end).addAction(0,answer==open?"Call options":"Answer",answer);
   }else b.addAction(0,"End call",end);
-  return b.build();
+  var notification=b.build();
+  if(ring&&channel.startsWith("ring-"))notification.flags|=Notification.FLAG_INSISTENT;
+  return notification;
  }
  static Notification missed(Context ctx,int count,String number){
   Intent view=new Intent(ctx,Phone.class).setAction(VIEW_MISSED)

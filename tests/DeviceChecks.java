@@ -123,12 +123,12 @@ public class DeviceChecks extends Phone {
  void notifications(){
   var pi=android.app.PendingIntent.getActivity(this,22,new Intent(this,DeviceChecks.class),android.app.PendingIntent.FLAG_IMMUTABLE);
   for(boolean full:new boolean[]{true,false}){
-   var n=CallAlerts.call(this,true,full,"Alex","Incoming call",pi,pi,pi,0);
+   var n=CallAlerts.call(this,true,full,"Alex","Incoming call",pi,pi,pi,0,"incoming");
    if(android.os.Build.VERSION.SDK_INT>=36)
     check(n.extras.getBoolean(CallAlerts.PROMOTE)&&n.hasPromotableCharacteristics(),"incoming promotion");
    check(n.actions.length>=2&&(n.fullScreenIntent!=null)==full&&n.getChannelId().equals("incoming"),"incoming actions");
   }
-  var ongoing=CallAlerts.call(this,false,false,"Alex","Connected",pi,pi,null,System.currentTimeMillis()-10000);
+  var ongoing=CallAlerts.call(this,false,false,"Alex","Connected",pi,pi,null,System.currentTimeMillis()-10000,"ongoing");
   if(android.os.Build.VERSION.SDK_INT>=36)
    check(ongoing.hasPromotableCharacteristics()&&ongoing.extras.getBoolean("android.showChronometer"),"live call duration");
   check(ongoing.actions.length>=1&&ongoing.getChannelId().equals("ongoing"),"ongoing");
@@ -165,6 +165,16 @@ public class DeviceChecks extends Phone {
   Core.event("clear");
   Log.i(TAG,"PASS emergency fallback intent construction only, no call placed");
  }
+ void defaultRing(){
+  var prefs=RingSettings.prefs(this);
+  prefs.edit().clear().apply();
+  var system=android.provider.Settings.System.DEFAULT_RINGTONE_URI;
+  check(RingSettings.resolve(this,RingSettings.DEFAULT).equals(system),"default ringtone");
+  String id=RingSettings.channel(this,system);
+  var channel=getSystemService(android.app.NotificationManager.class).getNotificationChannel(id);
+  check(channel!=null&&channel.getSound()!=null&&channel.getAudioAttributes().getUsage()==android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE,"ring channel");
+  Log.i(TAG,"PASS default ringtone channel, no playback");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -185,6 +195,7 @@ public class DeviceChecks extends Phone {
     hold();
     callWaiting();
     emergencyCheck();
+    defaultRing();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}
