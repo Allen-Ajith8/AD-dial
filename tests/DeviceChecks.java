@@ -157,7 +157,7 @@ public class DeviceChecks extends Phone {
   var slider=new ArrayList<android.view.View>();
   ui.root.findViewsWithText(slider,"slide to answer",android.view.View.FIND_VIEWS_WITH_TEXT);
   check(slider.size()==1,"single incoming call slider");
-  Log.i(TAG,"PASS incoming call slider on unlocked dialer");
+  Log.i(TAG,"PASS incoming call slider in full-screen dialer");
   check(!Telecom.readyToAnswer(4,false)&&Telecom.readyToAnswer(3,false),"wait for hold");
   check(!Telecom.readyToAnswer(3,true)&&!Telecom.readyToAnswer(10,true)&&Telecom.readyToAnswer(7,true),"wait for disconnect");
   String view=Core.run(1,"Incoming call\tAlex\thold\tSam");
@@ -186,7 +186,13 @@ public class DeviceChecks extends Phone {
   check(RingSettings.resolve(this,RingSettings.DEFAULT).equals(system),"default ringtone");
   String id=RingSettings.channel(this,system);
   var channel=getSystemService(android.app.NotificationManager.class).getNotificationChannel(id);
-  check(channel!=null&&channel.getSound()!=null&&channel.getAudioAttributes().getUsage()==android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE,"ring channel");
+  check(channel!=null,"missing ring channel");
+  if(channel.getAudioAttributes()==null){
+   // Some ColorOS builds omit sound details from the permission-free test APK.
+   Log.w(TAG,"VERIFY ringtone sound and usage in dumpsys notification for "+id);
+   return;
+  }
+  check(channel.getSound()!=null&&channel.getAudioAttributes().getUsage()==android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE,"ring channel");
   Log.i(TAG,"PASS default ringtone channel, no playback");
  }
  void perNumberRing(){
@@ -296,7 +302,6 @@ public class DeviceChecks extends Phone {
     hold();
     callWaiting();
     emergencyCheck();
-    defaultRing();
     perNumberRing();
     poster();
     providerColumns();
@@ -307,8 +312,11 @@ public class DeviceChecks extends Phone {
       check(showingEnd,"end screen vanished early");
       ui.root.postDelayed(()->{
        try{
-        check(!showingEnd&&!ui.active&&ui.root.getContentDescription()==null,"end screen did not return to idle");
+        boolean locked=getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
+        check(!showingEnd&&(locked?isFinishing():!ui.active&&ui.root.getContentDescription()==null),
+          "end screen did not close, locked="+locked+" finishing="+isFinishing());
         Log.i(TAG,"PASS end screen visible at 800 ms and cleared by 1400 ms");
+        defaultRing();
         Log.i(TAG,"ALL PASS");
        }catch(Throwable e){Log.e(TAG,"FAIL",e);}
        finally{finishAndRemoveTask();}

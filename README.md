@@ -23,6 +23,7 @@ Run `./build.ps1 -DeviceChecks` for a separate test APK with synthetic data and 
 adb install -r out/device/AD-Phone.apk
 adb shell am start -W -n dev.ad.phone.checks/dev.ad.phone.DeviceChecks
 adb logcat -d -s AdPhoneChecks
+./tests/verify-device.ps1
 adb uninstall dev.ad.phone.checks
 ```
 
