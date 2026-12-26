@@ -12,10 +12,19 @@ final class PosterArt extends Drawable {
  String ended;
  boolean loading;
  void apply(CallPosters.Result result){
-  loading=false;depth=result.depth();update(result.photo());
+  loading=false;
+  depth=result.depth();
+  manualDepth=result.manual();
+  depthCut=result.cut();
+  update(result.photo());
  }
  boolean depth=true;
+ boolean manualDepth=false;
+ float depthCut=Posters.DEFAULT_CUT;
+ Bitmap cachedSourceMask;
  Bitmap cachedMask;
+ float cachedAutoCut=Posters.DEFAULT_CUT;
+ float cachedCut=-1f;
  int[] pixels;
  final boolean incoming,showTitle,dimScrim;
  PosterArt(String name,boolean incoming){this(name,incoming,incoming,!incoming);}
@@ -23,6 +32,23 @@ final class PosterArt extends Drawable {
   this.name=name;this.incoming=incoming;this.showTitle=showTitle;this.dimScrim=dimScrim;
  }
  void update(Posters.Photo next){photo=next;invalidateSelf();}
+ Bitmap resolveMask(Posters.Photo p){
+  Bitmap raw=p.mask();
+  if(raw==null)return null;
+  if(!p.isDepth())return raw;
+  if(raw!=cachedSourceMask){
+   cachedSourceMask=raw;
+   cachedAutoCut=Posters.computeAutoCut(raw);
+   cachedCut=-1f;
+  }
+  float effective=manualDepth?depthCut:cachedAutoCut;
+  if(cachedMask==null||Math.abs(effective-cachedCut)>0.002f){
+   cachedMask=Posters.thresholdMask(raw,effective,Posters.DEFAULT_SOFT);
+   cachedCut=effective;
+   pixels=null;
+  }
+  return cachedMask;
+ }
  public void draw(Canvas c){
   float w=getBounds().width(),h=getBounds().height();
   if(w<=0||h<=0)return;
@@ -40,7 +66,8 @@ final class PosterArt extends Drawable {
   Bitmap mask=null;
   float crown=1;
   if(photo!=null){
-   var image=photo.image();mask=depth&&(showTitle||ended!=null)?photo.mask():null;
+   var image=photo.image();
+   mask=depth&&(showTitle||ended!=null)?resolveMask(photo):null;
    float scale=Math.max(w/image.getWidth(),h/image.getHeight());
    float dw=image.getWidth()*scale,dh=image.getHeight()*scale;
    float x=(w-dw)/2,y=(h-dh)*.24f;
@@ -50,10 +77,9 @@ final class PosterArt extends Drawable {
    }
    if(mask!=null){
     int mw=mask.getWidth(),mh=mask.getHeight();
-    if(mask!=cachedMask){
+    if(pixels==null||pixels.length!=mw*mh){
      pixels=new int[mw*mh];
      mask.getPixels(pixels,0,mw,0,0,mw,mh);
-     cachedMask=mask;
     }
     int rows=0;
     for(int j=0;j<mh;j++){
@@ -100,7 +126,7 @@ final class PosterArt extends Drawable {
   int layer=c.saveLayer(0,0,w,h,null);
   c.drawText(label,w*.5f,baseline,title);
   if(mask!=null){
-   c.save();c.clipRect(0,baseline-size*.26f,w,h);
+   c.save();c.clipRect(0,baseline-size*.28f,w,h);
    paint.setBlendMode(BlendMode.DST_OUT);c.drawBitmap(mask,null,dst,paint);paint.setBlendMode(null);c.restore();
   }
   c.restoreToCount(layer);

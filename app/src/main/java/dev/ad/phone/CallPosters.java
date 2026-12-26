@@ -8,7 +8,9 @@ import java.util.concurrent.*;
 
 // A contact card, call placement and Telecom callbacks can all request the same photo.
 final class CallPosters {
- record Result(Posters.Photo photo,boolean depth){}
+ record Result(Posters.Photo photo,boolean depth,boolean manual,float cut){
+  Result(Posters.Photo photo,boolean depth){this(photo,depth,false,Posters.DEFAULT_CUT);}
+ }
  record Entry(long time,CompletableFuture<Result> result){}
  private static final ExecutorService loader=Executors.newFixedThreadPool(2);
  private static final LruCache<String,Entry> cache=new LruCache<>(3);
@@ -20,7 +22,11 @@ final class CallPosters {
  }
  static Result result(Context ctx,String id,Posters.Photo photo){
   if(photo!=null)photo.image().prepareToDraw();
-  return new Result(photo,photo!=null&&ctx.getSharedPreferences("depth",0).getBoolean(id,true));
+  var prefs=ctx.getSharedPreferences("depth",0);
+  boolean enabled=photo!=null&&prefs.getBoolean(id,true);
+  boolean manual=prefs.getBoolean("manual:"+id,false);
+  float cut=prefs.getFloat("cut:"+id,Posters.DEFAULT_CUT);
+  return new Result(photo,enabled,manual,cut);
  }
  static synchronized CompletableFuture<Result> request(Context context,String number){
   String key=key(number);

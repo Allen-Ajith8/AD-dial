@@ -1,21 +1,90 @@
 package dev.ad.phone;
 import android.content.*;
+import android.content.res.AssetFileDescriptor;
 import android.graphics.*;
 import android.net.Uri;
 import android.provider.ContactsContract.PhoneLookup;
 import android.util.AtomicFile;
+import android.util.Log;
 import java.io.*;
 import java.nio.*;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.concurrent.*;
 import org.tensorflow.lite.Interpreter;
 
 final class Posters {
  static final ExecutorService worker=Executors.newSingleThreadExecutor();
- record Photo(Bitmap image,Bitmap mask,PosterCrop crop){
-  Photo(Bitmap image,Bitmap mask){this(image,mask,null);}
-  Photo frame(PosterCrop crop){return new Photo(image,mask,crop);}
+ static final float DEFAULT_CUT=0.55f;
+ static final float DEFAULT_SOFT=0.045f;
+
+ record Photo(Bitmap image,Bitmap mask,PosterCrop crop,boolean isDepth){
+  Photo(Bitmap image,Bitmap mask){this(image,mask,null,detectDepthMap(mask));}
+  Photo(Bitmap image,Bitmap mask,PosterCrop crop){this(image,mask,crop,detectDepthMap(mask));}
+  Photo frame(PosterCrop crop){return new Photo(image,mask,crop,isDepth);}
  }
+
+ static boolean detectDepthMap(Bitmap mask){
+  if(mask==null)return false;
+  int w=mask.getWidth(),h=mask.getHeight();
+  if(w<=0||h<=0)return false;
+  int[] samples={
+    mask.getPixel(0,0),
+    mask.getPixel(w/2,h/2),
+    mask.getPixel(w-1,h-1),
+    mask.getPixel(w/4,h/4)
+  };
+  for(int c:samples){
+   if(Color.alpha(c)!=255)return false;
+  }
+  return Color.red(samples[0])==Color.green(samples[0])&&Color.green(samples[0])==Color.blue(samples[0]);
+ }
+
+ static float computeAutoCut(Bitmap depthMap){
+  if(depthMap==null)return DEFAULT_CUT;
+  int w=depthMap.getWidth(),h=depthMap.getHeight(),n=w*h;
+  if(n<=0)return DEFAULT_CUT;
+  int[] px=new int[n];
+  depthMap.getPixels(px,0,w,0,0,w,h);
+  int[] hist=new int[256];
+  double sum=0;
+  for(int c:px){
+   int v=Color.red(c);
+   hist[v]++;
+   sum+=v;
+  }
+  double sumB=0,maxVar=-1;
+  int wB=0,best=Math.round(DEFAULT_CUT*255f);
+  for(int t=0;t<256;t++){
+   wB+=hist[t];
+   if(wB==0)continue;
+   int wF=n-wB;
+   if(wF==0)break;
+   sumB+=t*hist[t];
+   double mB=sumB/wB;
+   double mF=(sum-sumB)/wF;
+   double var=(double)wB*(double)wF*(mB-mF)*(mB-mF);
+   if(var>maxVar){maxVar=var;best=t;}
+  }
+  float cut=best/255f;
+  return Math.max(0.32f,Math.min(0.82f,cut));
+ }
+
+ static Bitmap thresholdMask(Bitmap depthMap,float cut,float softness){
+  int w=depthMap.getWidth(),h=depthMap.getHeight(),n=w*h;
+  int[] px=new int[n];
+  depthMap.getPixels(px,0,w,0,0,w,h);
+  float lo=cut-softness,span=Math.max(0.01f,softness*2f);
+  for(int i=0;i<n;i++){
+   float d=Color.red(px[i])/255f;
+   float edge=Math.min(1f,Math.max(0f,(d-lo)/span));
+   int alpha=Math.round(255f*edge*edge*(3f-2f*edge));
+   px[i]=Color.argb(alpha,255,255,255);
+  }
+  return Bitmap.createBitmap(px,w,h,Bitmap.Config.ARGB_8888);
+ }
+
  static String lookup(Context ctx,String number){
   if(number.isBlank())return "";
   try(var c=ctx.getContentResolver().query(Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI,Uri.encode(number)),new String[]{PhoneLookup.LOOKUP_KEY},null,null,null)){
@@ -34,7 +103,10 @@ final class Posters {
    if(size<=0||size>16000000)return null;
    byte[] data=new byte[size];in.readFully(data);
    Bitmap b=BitmapFactory.decodeByteArray(data,0,size);
-   return b==null?null:new Photo(b,BitmapFactory.decodeStream(in),PosterCrop.read(ctx,key));
+   if(b==null)return null;
+   Bitmap mask=BitmapFactory.decodeStream(in);
+   boolean isDepth=ctx.getSharedPreferences("depth",0).getBoolean("isDepth:"+key,detectDepthMap(mask));
+   return new Photo(b,mask,PosterCrop.read(ctx,key),isDepth);
   }catch(IOException ignored){return null;}
  }
  static void save(Context ctx,String key,Photo photo)throws IOException{
@@ -42,14 +114,18 @@ final class Posters {
   var bytes=new ByteArrayOutputStream();
   if(!photo.image.compress(Bitmap.CompressFormat.JPEG,92,bytes))throw new IOException();
   write(target,bytes,photo.mask);
+  ctx.getSharedPreferences("depth",0).edit().putBoolean("isDepth:"+key,photo.isDepth).apply();
  }
  static Photo edit(Context ctx,String key){
   Photo saved=read(ctx,key);
   if(saved==null)return null;
-  try{return new Photo(saved.image,segment(ctx,saved.image),saved.crop);}
-  catch(IOException|RuntimeException|LinkageError unavailable){return saved;}
+  try{
+   Bitmap depth=depthMap(ctx,saved.image);
+   if(depth!=null)return new Photo(saved.image,depth,saved.crop,true);
+   return new Photo(saved.image,segment(ctx,saved.image),saved.crop,false);
+  }catch(IOException|RuntimeException|LinkageError unavailable){return saved;}
  }
- static void saveMask(Context ctx,String key,Bitmap mask)throws IOException{
+ static void saveMask(Context ctx,String key,Bitmap mask,boolean isDepth)throws IOException{
   AtomicFile target=file(ctx,key);
   var bytes=new ByteArrayOutputStream();
   try(var in=new DataInputStream(target.openRead())){
@@ -58,6 +134,7 @@ final class Posters {
    byte[] data=new byte[size];in.readFully(data);bytes.write(data);
   }
   write(target,bytes,mask);
+  ctx.getSharedPreferences("depth",0).edit().putBoolean("isDepth:"+key,isDepth).apply();
  }
  static void write(AtomicFile target,ByteArrayOutputStream bytes,Bitmap mask)throws IOException{
   FileOutputStream stream=target.startWrite();
@@ -75,15 +152,125 @@ final class Posters {
    double factor=Math.min(1,2048.0/Math.max(w,h));
    d.setTargetSize(Math.max(1,(int)(w*factor)),Math.max(1,(int)(h*factor)));
   });
-  try{return new Photo(b,segment(ctx,b));}
-  catch(IOException|RuntimeException|LinkageError e){return new Photo(b,null);}
+  try{
+   Bitmap depth=depthMap(ctx,b);
+   if(depth!=null)return new Photo(b,depth,null,true);
+   return new Photo(b,segment(ctx,b),null,false);
+  }catch(IOException|RuntimeException|LinkageError e){
+   return new Photo(b,null,null,false);
+  }
  }
  static ByteBuffer buffer(int bytes){return ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder());}
- static Bitmap segment(Context ctx,Bitmap b)throws IOException{
-  ByteBuffer model;
-  try(var in=ctx.getAssets().open("portrait.tflite")){
-   byte[] bytes=in.readAllBytes();model=buffer(bytes.length);model.put(bytes).rewind();
+ static ByteBuffer loadAssetModel(Context ctx,String name)throws IOException{
+  try(AssetFileDescriptor fd=ctx.getAssets().openFd(name);
+      FileInputStream fis=new FileInputStream(fd.getFileDescriptor())){
+   return fis.getChannel().map(FileChannel.MapMode.READ_ONLY,fd.getStartOffset(),fd.getDeclaredLength());
+  }catch(IOException compressed){
+   try(var in=ctx.getAssets().open(name)){
+    byte[] bytes=in.readAllBytes();
+    ByteBuffer buf=buffer(bytes.length);buf.put(bytes).rewind();
+    return buf;
+   }
   }
+ }
+ static Bitmap depthMap(Context ctx,Bitmap b){
+  try{
+   ByteBuffer model=loadAssetModel(ctx,"depth.tflite");
+   var opts=new Interpreter.Options().setNumThreads(4);
+   try(var engine=new Interpreter(model,opts)){
+    int[] inShape=engine.getInputTensor(0).shape();
+    if(inShape.length!=4)return null;
+    boolean nchw=(inShape[1]==3);
+    int inH=nchw?inShape[2]:inShape[1];
+    int inW=nchw?inShape[3]:inShape[2];
+    if(inH<=0||inW<=0)return null;
+
+    int[] rgb=new int[inW*inH];
+    Bitmap.createScaledBitmap(b,inW,inH,true).getPixels(rgb,0,inW,0,0,inW,inH);
+    var input=buffer(inW*inH*3*4);
+    float[] mean={0.485f,0.456f,0.406f};
+    float[] std={0.229f,0.224f,0.225f};
+    if(nchw){
+     for(int ch=0;ch<3;ch++){
+      int shift=16-ch*8;
+      float m=mean[ch],s=std[ch];
+      for(int c:rgb)input.putFloat((((c>>shift)&255)/255f-m)/s);
+     }
+    }else{
+     for(int c:rgb){
+      input.putFloat((((c>>16)&255)/255f-mean[0])/std[0]);
+      input.putFloat((((c>>8)&255)/255f-mean[1])/std[1]);
+      input.putFloat(((c&255)/255f-mean[2])/std[2]);
+     }
+    }
+    input.rewind();
+
+    int[] outShape=engine.getOutputTensor(0).shape();
+    int outH=outShape.length>=2?outShape[outShape.length-2]:inH;
+    int outW=outShape.length>=2?outShape[outShape.length-1]:inW;
+    int total=outW*outH;
+    var output=buffer(total*4);
+    engine.run(input,output);
+    output.rewind();
+
+    float[] raw=new float[total];
+    output.asFloatBuffer().get(raw);
+
+    float[] sample=new float[(total+15)/16];
+    int si=0;
+    for(int i=0;i<total;i+=16)sample[si++]=raw[i];
+    Arrays.sort(sample,0,si);
+    float lo=sample[Math.max(0,(int)(si*0.02f))];
+    float hi=sample[Math.min(si-1,(int)(si*0.98f))];
+    float span=hi-lo;
+    if(!(span>1e-5f))return null;
+
+    int[] gray=new int[total];
+    for(int i=0;i<total;i++){
+     float v=Math.min(1f,Math.max(0f,(raw[i]-lo)/span));
+     int g=Math.round(v*255f);
+     gray[i]=Color.argb(255,g,g,g);
+    }
+    Bitmap full=Bitmap.createBitmap(gray,outW,outH,Bitmap.Config.ARGB_8888);
+    // Keep a compact smooth map for fast disk IO and instant 60fps manual threshold updates.
+    int dstW=256;
+    int dstH=Math.max(128,Math.min(384,Math.round(256f*outH/Math.max(1f,outW))));
+    Bitmap scaled=Bitmap.createScaledBitmap(full,dstW,dstH,true);
+    full.recycle();
+    int sn=dstW*dstH;
+    int[] spx=new int[sn];
+    scaled.getPixels(spx,0,dstW,0,0,dstW,dstH);
+    smoothGray(spx,dstW,dstH);
+    scaled.setPixels(spx,0,dstW,0,0,dstW,dstH);
+    return scaled;
+   }
+  }catch(IOException|RuntimeException|LinkageError e){
+   Log.w("ADPhone","Depth Anything V2 unavailable, falling back to portrait segmenter",e);
+   return null;
+  }
+ }
+ static void smoothGray(int[] px,int w,int h){
+  int n=w*h;
+  int[] temp=new int[n];
+  for(int y=0;y<h;y++){
+   int row=y*w;
+   for(int x=0;x<w;x++){
+    int a0=Color.red(px[row+Math.max(0,x-1)]);
+    int a1=Color.red(px[row+x]);
+    int a2=Color.red(px[row+Math.min(w-1,x+1)]);
+    temp[row+x]=(a0+a1*2+a2+2)>>2;
+   }
+  }
+  for(int y=0;y<h;y++){
+   int r0=Math.max(0,y-1)*w,r1=y*w,r2=Math.min(h-1,y+1)*w;
+   for(int x=0;x<w;x++){
+    int g=(temp[r0+x]+temp[r1+x]*2+temp[r2+x]+2)>>2;
+    px[r1+x]=Color.argb(255,g,g,g);
+   }
+  }
+ }
+ static Bitmap segment(Context ctx,Bitmap b)throws IOException{
+  ByteBuffer model=loadAssetModel(ctx,"portrait.tflite");
   final int n=256,pixels=n*n;
   int[] rgb=new int[pixels];
   Bitmap.createScaledBitmap(b,n,n,true).getPixels(rgb,0,n,0,0,n,n);
@@ -100,7 +287,6 @@ final class Posters {
   }
   output.rewind();
   var map=output.asFloatBuffer();
-  // MediaPipe's final stride-2 transpose convolution has no overlapping tiles.
   int foreground=0;
   for(int y=0;y<128;y++)for(int x=0;x<128;x++){
    map.get(features);
@@ -115,7 +301,6 @@ final class Posters {
    }
   }
   if(foreground<pixels/100||foreground>pixels*.98f)return null;
-  // Smooth the 2x2 non-overlapping transpose-conv tiles with a separable [1, 2, 1] pass.
   int[] temp=new int[pixels];
   for(int y=0;y<n;y++){
    int row=y*n;
