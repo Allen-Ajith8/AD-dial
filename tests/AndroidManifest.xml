@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.ad.phone.checks">
  <application android:label="AD Phone checks" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
-  <activity android:name="dev.ad.phone.DeviceChecks" android:exported="true"/>
+  <activity android:name="dev.ad.phone.DeviceChecks" android:excludeFromRecents="true" android:exported="true"/>
  </application>
 </manifest>

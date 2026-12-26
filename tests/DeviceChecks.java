@@ -59,13 +59,17 @@ public class DeviceChecks extends Phone {
  @Override void reload(){
   if(started)return;
   started=true;
-  ui.show(Core.run(1,"idle\t\tdnfrp\n"));
+  var status=new android.widget.TextView(this);
+  status.setText("Running AD Phone checks…");
+  status.setGravity(android.view.Gravity.CENTER);
+  ui.root.addView(status,-1,-1);
   ui.root.post(()->{
    try{
     contacts();
     animations();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
+   finally{finishAndRemoveTask();}
   });
  }
 }
