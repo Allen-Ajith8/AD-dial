@@ -9,6 +9,7 @@ final class PosterArt extends Drawable {
  final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
  final TextPaint title=new TextPaint(Paint.ANTI_ALIAS_FLAG);
  Posters.Photo photo;
+ String ended;
  boolean depth=true;
  final boolean incoming,showTitle,dimScrim;
  PosterArt(String name,boolean incoming){this(name,incoming,incoming,!incoming);}
@@ -29,7 +30,7 @@ final class PosterArt extends Drawable {
   RectF dst=new RectF();
   Bitmap mask=null;
   if(photo!=null){
-   var image=photo.image();mask=depth&&showTitle?photo.mask():null;
+   var image=photo.image();mask=depth&&(showTitle||ended!=null)?photo.mask():null;
    float scale=Math.max(w/image.getWidth(),h/image.getHeight());
    float dw=image.getWidth()*scale,dh=image.getHeight()*scale;
    float x=(w-dw)/2,y=(h-dh)*.24f;
@@ -77,7 +78,7 @@ final class PosterArt extends Drawable {
    paint.setShader(new LinearGradient(0,h*.42f,0,h,new int[]{0x00000000,0x44000000,0x8a000000},new float[]{0,.48f,1},Shader.TileMode.CLAMP));
    c.drawRect(0,0,w,h,paint);paint.setShader(null);
   }
-  if(!showTitle)return;
+  if(!showTitle&&ended==null)return;
   title.setTextAlign(Paint.Align.CENTER);title.setColor(Color.WHITE);
   title.setTypeface(Typeface.create(Typeface.SANS_SERIF,650,false));
   title.setLetterSpacing(-.035f);
@@ -107,9 +108,9 @@ final class PosterArt extends Drawable {
    paint.setBlendMode(BlendMode.DST_OUT);c.drawBitmap(mask,null,dst,paint);paint.setBlendMode(null);c.restore();
   }
   c.restoreToCount(layer);
-  if(incoming){
+  if(incoming||ended!=null){
    title.setTypeface(Typeface.DEFAULT);title.setLetterSpacing(0);title.setTextSize(Math.min(w*.048f,h*.03f));
-   title.setColor(0xeaffffff);c.drawText("Incoming call",w*.5f,baseline-size*.86f-h*.012f,title);
+   title.setColor(0xeaffffff);c.drawText(ended!=null?ended:"Incoming call",w*.5f,baseline-size*.86f-h*.012f,title);
   }
  }
  void glow(Canvas c,float w,float h,float x,float y,float r,int color){

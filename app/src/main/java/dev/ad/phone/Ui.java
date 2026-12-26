@@ -149,18 +149,10 @@ class Ui {
  void showEnd(String duration){
   root.removeAllViews();
   root.setContentDescription("Call ended · "+duration);
-  var panel=new LinearLayout(p);
-  panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);
-  panel.setBackgroundColor(0x74000000);
-  var icon=image("end",null,34,Color.WHITE);icon.setBackground(glass(0xffed3833));
-  panel.addView(icon,dp(72),dp(72));
-  var title=label("Call ended",30,Color.WHITE);
-  title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-  title.setPadding(0,dp(16),0,0);
-  panel.addView(title,-1,dp(62));
-  panel.addView(label(duration,21,0xe6ffffff),-1,dp(36));
-  root.addView(panel,-1,-1);
-  Motion.springSlideIn(panel,0,dp(10),.98f,0);
+  if(root.getBackground() instanceof PosterArt art){
+   art.ended="Call ended · "+duration;
+   art.invalidateSelf();
+  }
  }
  void show(String screen){
   int old=list==null?0:list.getFirstVisiblePosition();
