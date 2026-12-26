@@ -351,6 +351,92 @@ public class DeviceChecks extends Phone {
    &&"Call ended · 01:03".equals(art.ended),"inline end status on original poster");
   Log.i(TAG,"PASS call ended display, elapsed duration and one-second Live Alert");
  }
+ android.view.View find(android.view.View root,String text){
+  var views=new ArrayList<android.view.View>();
+  root.findViewsWithText(views,text,android.view.View.FIND_VIEWS_WITH_TEXT);
+  for(var v:views)if(v instanceof android.widget.TextView t&&text.contentEquals(t.getText()))return v;
+  throw new AssertionError("Missing "+text);
+ }
+ String simulatedAction;
+ @Override void dispatch(String action){
+  if(action.startsWith("call:")||action.equals("voicemail")||action.equals("dial")){
+   simulatedAction=action;return;
+  }
+  if(action.equals("key:,")||action.equals("key:;")){
+   Core.event(action);ui.show(Core.run(1,"idle\t\tdnfrp\n"));return;
+  }
+  super.dispatch(action);
+ }
+ void settingsFeatures(){
+  ui.show(Core.run(1,"idle\t\tdnfrp\n"));
+  var prefs=CallFilter.prefs(this);prefs.edit().clear().commit();
+  var s=new SettingsPage(this);
+  s.show();
+  for(String title:List.of("Mobile Network","Speed Dial","Block & Filter","Answer & End Calls","Call Recording","Operator Settings","Flash on incoming calls","Edge lighting"))find(s.body,title);
+  s.navigate("Operator Settings");find(s.body,"Roaming");find(s.body,"Call Settings");find(s.body,"Voicemail");
+  Log.i(TAG,"PASS settings and SIM, carrier and roaming navigation");
+  SpeedDial.assign(this,2,"Alex","5550100");
+  s.navigate("Speed Dial");find(s.body,"Alex");find(s.body,"Voicemail");
+  check(SpeedDial.number(this,2).equals("5550100"),"saved speed number");
+  Core.event("prefill:");ui.show(Core.run(1,"idle\t\tdnfrp\n"));
+  ((android.view.View)find(ui.currentPage,"2").getParent()).performLongClick();
+  check("call:5550100".equals(simulatedAction),"speed dial long press");
+  ((android.view.View)find(ui.currentPage,"1").getParent()).performLongClick();
+  check("voicemail".equals(simulatedAction),"voicemail long press");
+  Core.event("prefill:5550100");ui.show(Core.run(1,"idle\t\tdnfrp\n"));
+  ((android.view.View)find(ui.currentPage,"✱").getParent()).performLongClick();
+  check(ui.digits.equals("5550100,"),"pause long press");
+  ((android.view.View)find(ui.currentPage,"#").getParent()).performLongClick();
+  check(ui.digits.equals("5550100,;"),"wait long press");
+  Core.event("clear");Core.event("tab:0");ui.show(Core.run(1,"idle\t\tdnfrp\n"));
+  Log.i(TAG,"PASS keypad long-press assignment, voicemail, pause and wait with intercepted dispatch");
+  SpeedDial.assign(this,2,"","");
+  check(SpeedDial.number(this,2).isBlank(),"clear speed number");
+  Log.i(TAG,"PASS speed dial grid, storage and removal");
+  s.navigate("Answer & End Calls");
+  for(String label:List.of("Vibrate on answer and end","Default to speaker","Auto-answer on external audio","Lift to ear to answer")){
+   var control=(android.widget.Switch)find(s.body,label);
+   check(!control.isChecked(),"default off "+label);control.performClick();check(control.isChecked(),label);
+   control.performClick();Log.i(TAG,"PASS toggle "+label);
+  }
+  find(s.body,"5 seconds");find(s.body,"Power Button & Accessibility");
+  check(CallPreferences.external(AudioOutputs.Kind.HEADSET)&&CallPreferences.external(AudioOutputs.Kind.CAR)
+   &&!CallPreferences.external(AudioOutputs.Kind.SPEAKER)&&!CallPreferences.external(AudioOutputs.Kind.EAR),"hands-free gating");
+  check(EarGesture.ready(true,true,true,600)&&!EarGesture.ready(false,true,true,600)&&!EarGesture.ready(true,true,true,2300),"lift timing");
+  Log.i(TAG,"PASS answer route, delay and proximity guards");
+  s.editReply(0);
+  check(sheet!=null&&sheet.isShowing(),"reply editor");find(sheet.sheet,"Save");sheet.dismiss();
+  Log.i(TAG,"PASS SMS editor, no message sent");
+  s.navigate("Call Recording");find(s.body,"Auto-record calls");
+  check(!prefs.getBoolean("autoRecord",false)&&!CallRecorder.active(),"no default recording");
+  Log.i(TAG,"PASS automatic recording opt-in, no microphone use");
+  s.navigate("Block & Filter");find(s.body,"Blocked Numbers");
+  String key=CallFilter.key(this,"+91 98765-43210");
+  check(key.equals("+919876543210")&&!CallFilter.reject(this,key,false,true),"default pass");
+  CallFilter.put(this,"Blocklist",key,true);
+  check(CallFilter.reject(this,key,false,false),"explicit block");
+  s.navigate("Blocklist");find(s.body,key);
+  prefs.edit().putBoolean("private",true).putBoolean("unsaved",true).apply();
+  check(CallFilter.reject(this,"",true,false)&&CallFilter.reject(this,"5550100",false,true)&&!CallFilter.reject(this,"5550100",false,false),"filter rules");
+  CallFilter.put(this,"Allowlist",key,true);
+  s.navigate("Allowlist");find(s.body,key);
+  check(!CallFilter.reject(this,key,false,true)&&CallFilter.list(this,"Blocklist").isEmpty(),"allow override");
+  Log.i(TAG,"PASS explicit blocking, private, unsaved and allowlist precedence");
+  s.dismiss();
+  prefs.edit().clear().putBoolean("edge",true).putInt("edgeColor",2).apply();
+  ui.show(Core.run(1,"Incoming call\tAlex\t\t"));
+  check(ui.root.getForeground() instanceof EdgeLight light&&light.color==EdgeLight.colors[2],"edge light color");
+  ui.show(Core.run(1,"Connected\tAlex\th\t"));
+  check(ui.root.getForeground()==null&&!flash.eligible(null),"clear lighting, flash guard");
+  prefs.edit().clear().apply();
+  Log.i(TAG,"PASS incoming edge color, cleanup and flash safety");
+  var entries=RecentEditor.entries(new String[]{"person\tA\t555\tNow\t\t2\t3,4","miss\tB\t555\tNow\t\t\t8","contact\tC\t111\t\t\t\t12"});
+  check(entries.size()==2&&entries.get(0).ids().equals("3,4"),"group selection");
+  Log.i(TAG,"PASS bulk Recents selection excludes contacts");
+  check(Directory.badges(android.provider.CallLog.Calls.FEATURES_HD_CALL|android.provider.CallLog.Calls.FEATURES_VOLTE).contains("VoLTE  HD")
+   &&Directory.badges(0).isEmpty()&&Directory.badges(android.provider.CallLog.Calls.FEATURES_WIFI).contains("Wi-Fi"),"call features");
+  Log.i(TAG,"PASS HD, VoLTE and Wi-Fi indicators");
+ }
  void interruptedTabs(){
   String fixture="idle\t\tdnfrp\nC\tAlex\t5550000\t0\t5550000\tk\nC\tZed\t5552222\t0\t5552222\tz\nR\tJamie\t5551111\t1\tToday\t1\n";
   Core.event("tab:0");ui.show(Core.run(1,fixture));
@@ -374,6 +460,7 @@ public class DeviceChecks extends Phone {
    try{
     interruptedTabs();
     contacts();
+    settingsFeatures();
     animations();
     recents();
     check(!deletionError(2,0).isEmpty()&&!deletionError(2,1).isEmpty()&&deletionError(2,2).isEmpty(),"call deletion outcomes");
