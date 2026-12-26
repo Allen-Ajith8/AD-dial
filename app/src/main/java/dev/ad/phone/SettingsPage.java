@@ -148,7 +148,9 @@ final class SettingsPage extends Dialog {
    hint("Open Call Settings to manage voicemail, fixed dialing, call forwarding, call barring, call waiting and outgoing caller ID. Available options depend on your SIM and operator.");
    return;
   }
+  if(screen.equals("Speed Dial")){SpeedDial.grid(this);return;}
   var calls=group("CALLING");
+  link(calls,"Speed Dial",()->navigate("Speed Dial"));
   link(calls,"Mobile Network",()->system(Settings.ACTION_NETWORK_OPERATOR_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
   link(calls,"Operator Settings",()->navigate("Operator Settings"));
   // Sounds & Caller ID

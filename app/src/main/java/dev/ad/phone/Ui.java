@@ -898,6 +898,14 @@ class Ui {
       Motion.attachKey(box,dark||active?0xffffffff:0xff000000,dp(diameter));
       box.setTag("key");
       if(action.equals("key:0"))box.setOnLongClickListener(view->{p.dispatch("key:+");return true;});
+      String keyAction=action;
+      if(action.matches("key:[2-9]"))box.setOnLongClickListener(view->SpeedDial.hold(p,keyAction.charAt(4)-'0'));
+      if(action.equals("key:*")||action.equals("key:#"))box.setOnLongClickListener(view->{
+       if(digits.isEmpty())return false;
+       String insert=keyAction.equals("key:*")?"key:,":"key:;";
+       if(!handleKeypadEdit(insert))p.dispatch(insert);
+       return true;
+      });
       if(action.equals("key:1"))box.setOnLongClickListener(view->{view.performHapticFeedback(HapticFeedbackConstants.CONFIRM);p.dispatch("voicemail");return true;});
      }else if(kind.equals("green")||kind.equals("red")){
       control=image(action,text,Math.round(w*.47f),Color.WHITE);
