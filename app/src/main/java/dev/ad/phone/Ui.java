@@ -568,7 +568,14 @@ class Ui {
     if(active)return;
     switch(action){
      case "Edit Recents" -> RecentEditor.show(p);
-     case "Manage Contacts" -> p.dispatch("tab:1");
+     case "Manage Contacts" -> p.showSheet(new ActionSheet(p,"Manage Contacts",null,List.of(
+      ActionSheet.Option.of("View & Edit Contacts",()->p.dispatch("tab:1")),
+      ActionSheet.Option.of("New Contact",()->p.editContact("","","")),
+      ActionSheet.Option.of("Contacts App",()->{
+       try{p.startActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN)
+        .addCategory(android.content.Intent.CATEGORY_APP_CONTACTS));}
+       catch(RuntimeException unavailable){p.dispatch("tab:1");}
+      }))));
      case "Block & Filter" -> {p.settings();if(p.settingsPage!=null)p.settingsPage.navigate(action);}
      default -> p.settings();
     }

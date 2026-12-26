@@ -403,6 +403,25 @@ final class ContactDetails extends Dialog {
   addActionRow(card,"Send Message",false,v->openSms(number));
   card.addView(divider());
   addActionRow(card,"Share Contact",false,this::showShareMenu);
+  String filterNumber=CallFilter.key(p,number);
+  if(!filterNumber.isEmpty()&&!p.emergency(filterNumber)){
+   boolean blocked=CallFilter.list(p,"Blocklist").contains(filterNumber);
+   boolean allowed=CallFilter.list(p,"Allowlist").contains(filterNumber);
+   card.addView(divider());
+   addActionRow(card,"Block & Filter",false,v->{
+    var choices=new ArrayList<ActionSheet.Option>();
+    for(String type:List.of("Blocklist","Allowlist")){
+     boolean remove=type.equals("Blocklist")?blocked:allowed;
+     String label=remove?"Remove from "+type:"Add to "+type;
+     choices.add(ActionSheet.Option.of(label,()->{
+      CallFilter.put(p,type,filterNumber,!remove);
+      if(isShowing())renderBottomActions();
+      p.message(remove?"Removed from "+type:"Added to "+type);
+     }));
+    }
+    p.showSheet(new ActionSheet(p,filterNumber+" · "+(blocked?"Blocked":allowed?"Allowed":"Use call filters"),null,choices));
+   });
+  }
   if(!resolvedId.isBlank()){
    card.addView(divider());
    addActionRow(card,starred?"Remove from Favorites":"Add to Favorites",true,v->toggleFavorite());
