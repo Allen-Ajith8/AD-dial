@@ -37,7 +37,7 @@ final class PosterStudio extends Dialog {
   art.update(photo);
   var prefs=p.getSharedPreferences("depth",0);
   art.depth=fresh||prefs.getBoolean(id,true);
-  art.manualDepth=!fresh&&prefs.getBoolean("manual:"+id,false);
+  art.depthMode=fresh?Posters.MODE_AUTO:prefs.getInt("mode:"+id,prefs.getBoolean("manual:"+id,false)?Posters.MODE_MANUAL:Posters.MODE_AUTO);
   art.depthCut=fresh?Posters.DEFAULT_CUT:prefs.getFloat("cut:"+id,Posters.DEFAULT_CUT);
   preview=new View(p);
   preview.setBackground(art);
@@ -74,7 +74,7 @@ final class PosterStudio extends Dialog {
     public void onStopTrackingTouch(SeekBar s){}
    });
    apply(photo.crop());
-   if(photo.mask()!=null){
+   if(photo.hasAnyMask()){
     var depthControls=new LinearLayout(p);depthControls.setOrientation(LinearLayout.VERTICAL);
     depthControls.setGravity(Gravity.CENTER_HORIZONTAL);
     var depth=new Switch(p);depth.setText("Depth Effect   ");depth.setTextColor(Color.WHITE);
@@ -82,8 +82,8 @@ final class PosterStudio extends Dialog {
     var modeRow=new LinearLayout(p);modeRow.setOrientation(LinearLayout.HORIZONTAL);
     modeRow.setGravity(Gravity.CENTER);modeRow.setBackground(u.rounded(0x28ffffff,18));
     modeRow.setPadding(u.dp(3),u.dp(3),u.dp(3),u.dp(3));
-    var autoBtn=u.label("Auto",14,Color.WHITE);
-    var manualBtn=u.label("Manual",14,Color.WHITE);
+    String[] modeLabels={"Auto","Matte","Depth","Manual"};
+    TextView[] modeBtns=new TextView[4];
     var cutRow=new LinearLayout(p);cutRow.setOrientation(LinearLayout.HORIZONTAL);
     cutRow.setGravity(Gravity.CENTER_VERTICAL);
     var cutLabel=u.label("Depth",14,0xffbfbfc8);
@@ -92,25 +92,30 @@ final class PosterStudio extends Dialog {
     cutRow.addView(cutLabel,u.dp(50),-2);
     cutRow.addView(cutSlider,new LinearLayout.LayoutParams(0,u.dp(40),1));
     Runnable syncMode=()->{
-     boolean showModes=art.depth&&photo.isDepth();
+     boolean showModes=art.depth&&photo.hasDepth();
      modeRow.setVisibility(showModes?View.VISIBLE:View.GONE);
-     cutRow.setVisibility(showModes&&art.manualDepth?View.VISIBLE:View.GONE);
-     autoBtn.setBackground(art.manualDepth?null:u.rounded(0xff007aff,15));
-     manualBtn.setBackground(art.manualDepth?u.rounded(0xff007aff,15):null);
+     cutRow.setVisibility(showModes&&art.depthMode==Posters.MODE_MANUAL?View.VISIBLE:View.GONE);
+     for(int i=0;i<4;i++){
+      if(modeBtns[i]!=null)modeBtns[i].setBackground(art.depthMode==i?u.rounded(0xff007aff,15):null);
+     }
     };
-    autoBtn.setOnClickListener(v->{
-     art.manualDepth=false;syncMode.run();art.invalidateSelf();
-    });
-    manualBtn.setOnClickListener(v->{
-     art.manualDepth=true;
-     if(!art.depth)art.depth=true;
-     syncMode.run();art.invalidateSelf();
-    });
+    for(int i=0;i<4;i++){
+     int mode=i;
+     var btn=u.label(modeLabels[i],13,Color.WHITE);
+     btn.setOnClickListener(v->{
+      art.depthMode=mode;
+      if(!art.depth){art.depth=true;depth.setChecked(true);}
+      syncMode.run();art.invalidateSelf();
+     });
+     modeBtns[i]=btn;
+     modeRow.addView(btn,new LinearLayout.LayoutParams(u.dp(66),u.dp(32)));
+    }
     cutSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
      public void onProgressChanged(SeekBar s,int progress,boolean user){
       if(user){
        art.depthCut=0.15f+progress/100f;
-       art.manualDepth=true;
+       art.depthMode=Posters.MODE_MANUAL;
+       syncMode.run();
        art.invalidateSelf();
       }
      }
@@ -120,8 +125,6 @@ final class PosterStudio extends Dialog {
     depth.setOnCheckedChangeListener((v,on)->{
      art.depth=on;syncMode.run();art.invalidateSelf();
     });
-    modeRow.addView(autoBtn,new LinearLayout.LayoutParams(u.dp(82),u.dp(32)));
-    modeRow.addView(manualBtn,new LinearLayout.LayoutParams(u.dp(82),u.dp(32)));
     depthControls.addView(depth,-2,u.dp(42));
     var mlp=new LinearLayout.LayoutParams(-2,-2);mlp.topMargin=u.dp(2);
     depthControls.addView(modeRow,mlp);
@@ -189,18 +192,18 @@ final class PosterStudio extends Dialog {
  void save(){persist(art.photo);}
  void persist(Posters.Photo photo){
   boolean depth=art.depth;
-  boolean manual=art.manualDepth;
+  int mode=art.depthMode;
   float cut=art.depthCut;
   dismiss();
   Posters.worker.execute(()->{
    try{
     if(photo==null)Posters.file(p,id).delete();
     else if(draft)Posters.save(p,id,photo);
-    else Posters.saveMask(p,id,photo.mask(),photo.isDepth());
+    else Posters.saveMasks(p,id,photo.mask(),photo.depth());
     PosterCrop.write(p,id,photo==null?null:photo.crop());
     var edit=p.getSharedPreferences("depth",0).edit();
-    if(photo==null)edit.remove(id).remove("manual:"+id).remove("cut:"+id).remove("isDepth:"+id);
-    else edit.putBoolean(id,depth).putBoolean("manual:"+id,manual).putFloat("cut:"+id,cut).putBoolean("isDepth:"+id,photo.isDepth());
+    if(photo==null)edit.remove(id).remove("mode:"+id).remove("manual:"+id).remove("cut:"+id).remove("isDepth:"+id);
+    else edit.putBoolean(id,depth).putInt("mode:"+id,mode).putFloat("cut:"+id,cut);
     edit.apply();
     CallPosters.clear();
     p.runOnUiThread(()->{

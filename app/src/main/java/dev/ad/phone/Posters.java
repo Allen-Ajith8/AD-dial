@@ -16,29 +16,24 @@ import org.tensorflow.lite.Interpreter;
 
 final class Posters {
  static final ExecutorService worker=Executors.newSingleThreadExecutor();
+ static final int HYBRID_MAGIC=-2;
+ static final int MODE_AUTO=0, MODE_MATTE=1, MODE_DEPTH=2, MODE_MANUAL=3;
  static final float DEFAULT_CUT=0.55f;
  static final float DEFAULT_SOFT=0.045f;
 
- record Photo(Bitmap image,Bitmap mask,PosterCrop crop,boolean isDepth){
-  Photo(Bitmap image,Bitmap mask){this(image,mask,null,detectDepthMap(mask));}
-  Photo(Bitmap image,Bitmap mask,PosterCrop crop){this(image,mask,crop,detectDepthMap(mask));}
-  Photo frame(PosterCrop crop){return new Photo(image,mask,crop,isDepth);}
+ record Photo(Bitmap image,Bitmap mask,Bitmap depth,PosterCrop crop){
+  Photo(Bitmap image,Bitmap mask){this(image,mask,null,null);}
+  Photo(Bitmap image,Bitmap mask,PosterCrop crop){this(image,mask,null,crop);}
+  Photo frame(PosterCrop crop){return new Photo(image,mask,depth,crop);}
+  boolean hasAnyMask(){return mask!=null||depth!=null;}
+  boolean hasDepth(){return depth!=null;}
+  boolean hasMatte(){return mask!=null;}
+  boolean isHybrid(){return mask!=null&&depth!=null;}
  }
 
- static boolean detectDepthMap(Bitmap mask){
-  if(mask==null)return false;
-  int w=mask.getWidth(),h=mask.getHeight();
-  if(w<=0||h<=0)return false;
-  int[] samples={
-    mask.getPixel(0,0),
-    mask.getPixel(w/2,h/2),
-    mask.getPixel(w-1,h-1),
-    mask.getPixel(w/4,h/4)
-  };
-  for(int c:samples){
-   if(Color.alpha(c)!=255)return false;
-  }
-  return Color.red(samples[0])==Color.green(samples[0])&&Color.green(samples[0])==Color.blue(samples[0]);
+ static float smoothstep(float lo,float hi,float x){
+  float t=Math.min(1f,Math.max(0f,(x-lo)/Math.max(1e-4f,hi-lo)));
+  return t*t*(3f-2f*t);
  }
 
  static float computeAutoCut(Bitmap depthMap){
@@ -71,18 +66,65 @@ final class Posters {
   return Math.max(0.32f,Math.min(0.82f,cut));
  }
 
- static Bitmap thresholdMask(Bitmap depthMap,float cut,float softness){
+ static Bitmap fuseMask(Bitmap matte,Bitmap depth,int mode,float cut,float softness){
+  if(matte==null&&depth==null)return null;
+  if(mode==MODE_MATTE||depth==null)return matte;
+  if(mode==MODE_DEPTH||mode==MODE_MANUAL||matte==null){
+   return thresholdDepth(depth,cut,softness);
+  }
+  // MODE_AUTO (Hybrid Fusion): MODNet crisp hair alpha + Depth Anything V2 3D distance gate.
+  int w=matte.getWidth(),h=matte.getHeight(),n=w*h;
+  Bitmap dScaled=depth;
+  boolean created=false;
+  if(depth.getWidth()!=w||depth.getHeight()!=h){
+   dScaled=Bitmap.createScaledBitmap(depth,w,h,true);
+   created=true;
+  }
+  int[] mpx=new int[n];
+  int[] dpx=new int[n];
+  matte.getPixels(mpx,0,w,0,0,w,h);
+  dScaled.getPixels(dpx,0,w,0,0,w,h);
+  if(created)dScaled.recycle();
+  int[] out=new int[n];
+  for(int i=0;i<n;i++){
+   float m=Color.alpha(mpx[i])/255f;
+   float d=Color.red(dpx[i])/255f;
+   float gate=smoothstep(cut-0.16f,cut+0.12f,d);
+   // Keep razor-sharp MODNet hair where depth supports foreground; suppress distant background leaks.
+   float fused=m*(0.30f+0.70f*gate);
+   // Promote very close non-human foreground objects (pets, cars, statues) smoothly.
+   float objectBoost=smoothstep(cut+0.18f,cut+0.30f,d);
+   float a=Math.max(fused,objectBoost);
+   out[i]=Color.argb(Math.round(Math.min(1f,Math.max(0f,a))*255f),255,255,255);
+  }
+  return Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888);
+ }
+
+ static Bitmap thresholdDepth(Bitmap depthMap,float cut,float softness){
   int w=depthMap.getWidth(),h=depthMap.getHeight(),n=w*h;
   int[] px=new int[n];
   depthMap.getPixels(px,0,w,0,0,w,h);
-  float lo=cut-softness,span=Math.max(0.01f,softness*2f);
+  float lo=cut-softness,hi=cut+softness;
   for(int i=0;i<n;i++){
    float d=Color.red(px[i])/255f;
-   float edge=Math.min(1f,Math.max(0f,(d-lo)/span));
-   int alpha=Math.round(255f*edge*edge*(3f-2f*edge));
+   int alpha=Math.round(255f*smoothstep(lo,hi,d));
    px[i]=Color.argb(alpha,255,255,255);
   }
   return Bitmap.createBitmap(px,w,h,Bitmap.Config.ARGB_8888);
+ }
+
+ static boolean detectDepthOnly(Bitmap mask){
+  if(mask==null)return false;
+  int w=mask.getWidth(),h=mask.getHeight();
+  if(w<=0||h<=0)return false;
+  int[] samples={
+    mask.getPixel(0,0),
+    mask.getPixel(w/2,h/2),
+    mask.getPixel(w-1,h-1),
+    mask.getPixel(w/4,h/4)
+  };
+  for(int c:samples)if(Color.alpha(c)!=255)return false;
+  return Color.red(samples[0])==Color.green(samples[0])&&Color.green(samples[0])==Color.blue(samples[0]);
  }
 
  static String lookup(Context ctx,String number){
@@ -99,51 +141,85 @@ final class Posters {
  static Photo read(Context ctx,String key){
   if(key.isBlank())return null;
   try(var in=new DataInputStream(file(ctx,key).openRead())){
-   int size=in.readInt();
-   if(size<=0||size>16000000)return null;
-   byte[] data=new byte[size];in.readFully(data);
-   Bitmap b=BitmapFactory.decodeByteArray(data,0,size);
+   int first=in.readInt();
+   if(first==HYBRID_MAGIC){
+    int jLen=in.readInt();
+    if(jLen<=0||jLen>16000000)return null;
+    byte[] jb=new byte[jLen];in.readFully(jb);
+    Bitmap img=BitmapFactory.decodeByteArray(jb,0,jLen);
+    if(img==null)return null;
+    Bitmap matte=null,depth=null;
+    int mLen=in.readInt();
+    if(mLen>0&&mLen<=16000000){
+     byte[] mb=new byte[mLen];in.readFully(mb);
+     matte=BitmapFactory.decodeByteArray(mb,0,mLen);
+    }
+    int dLen=in.readInt();
+    if(dLen>0&&dLen<=16000000){
+     byte[] db=new byte[dLen];in.readFully(db);
+     depth=BitmapFactory.decodeByteArray(db,0,dLen);
+    }
+    return new Photo(img,matte,depth,PosterCrop.read(ctx,key));
+   }
+   if(first<=0||first>16000000)return null;
+   byte[] data=new byte[first];in.readFully(data);
+   Bitmap b=BitmapFactory.decodeByteArray(data,0,first);
    if(b==null)return null;
    Bitmap mask=BitmapFactory.decodeStream(in);
-   boolean isDepth=ctx.getSharedPreferences("depth",0).getBoolean("isDepth:"+key,detectDepthMap(mask));
-   return new Photo(b,mask,PosterCrop.read(ctx,key),isDepth);
+   if(detectDepthOnly(mask))return new Photo(b,null,mask,PosterCrop.read(ctx,key));
+   return new Photo(b,mask,null,PosterCrop.read(ctx,key));
   }catch(IOException ignored){return null;}
  }
+ static byte[] readJpegBytes(Context ctx,String key)throws IOException{
+  try(var in=new DataInputStream(file(ctx,key).openRead())){
+   int first=in.readInt();
+   int jLen=(first==HYBRID_MAGIC)?in.readInt():first;
+   if(jLen<=0||jLen>16000000)throw new IOException();
+   byte[] jb=new byte[jLen];in.readFully(jb);
+   return jb;
+  }
+ }
  static void save(Context ctx,String key,Photo photo)throws IOException{
-  AtomicFile target=file(ctx,key);
   var bytes=new ByteArrayOutputStream();
   if(!photo.image.compress(Bitmap.CompressFormat.JPEG,92,bytes))throw new IOException();
-  write(target,bytes,photo.mask);
-  ctx.getSharedPreferences("depth",0).edit().putBoolean("isDepth:"+key,photo.isDepth).apply();
+  writeHybrid(file(ctx,key),bytes.toByteArray(),photo.mask,photo.depth);
+ }
+ static void saveMasks(Context ctx,String key,Bitmap matte,Bitmap depth)throws IOException{
+  byte[] jb=readJpegBytes(ctx,key);
+  writeHybrid(file(ctx,key),jb,matte,depth);
+ }
+ static void writeHybrid(AtomicFile target,byte[] jpeg,Bitmap matte,Bitmap depth)throws IOException{
+  byte[] mb=encodePng(matte);
+  byte[] db=encodePng(depth);
+  FileOutputStream stream=target.startWrite();
+  try{
+   var out=new DataOutputStream(stream);
+   out.writeInt(HYBRID_MAGIC);
+   out.writeInt(jpeg.length);out.write(jpeg);
+   out.writeInt(mb.length);if(mb.length>0)out.write(mb);
+   out.writeInt(db.length);if(db.length>0)out.write(db);
+   out.flush();target.finishWrite(stream);
+  }catch(IOException|RuntimeException e){target.failWrite(stream);throw e;}
+ }
+ static byte[] encodePng(Bitmap b)throws IOException{
+  if(b==null)return new byte[0];
+  var out=new ByteArrayOutputStream();
+  if(!b.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException();
+  return out.toByteArray();
+ }
+ static Photo analyze(Context ctx,Bitmap image,PosterCrop crop){
+  Bitmap matte=matteMap(ctx,image);
+  if(matte==null){
+   try{matte=segment(ctx,image);}catch(IOException|RuntimeException|LinkageError ignored){}
+  }
+  Bitmap depth=depthMap(ctx,image);
+  return new Photo(image,matte,depth,crop);
  }
  static Photo edit(Context ctx,String key){
   Photo saved=read(ctx,key);
   if(saved==null)return null;
-  try{
-   Bitmap depth=depthMap(ctx,saved.image);
-   if(depth!=null)return new Photo(saved.image,depth,saved.crop,true);
-   return new Photo(saved.image,segment(ctx,saved.image),saved.crop,false);
-  }catch(IOException|RuntimeException|LinkageError unavailable){return saved;}
- }
- static void saveMask(Context ctx,String key,Bitmap mask,boolean isDepth)throws IOException{
-  AtomicFile target=file(ctx,key);
-  var bytes=new ByteArrayOutputStream();
-  try(var in=new DataInputStream(target.openRead())){
-   int size=in.readInt();
-   if(size<=0||size>16000000)throw new IOException();
-   byte[] data=new byte[size];in.readFully(data);bytes.write(data);
-  }
-  write(target,bytes,mask);
-  ctx.getSharedPreferences("depth",0).edit().putBoolean("isDepth:"+key,isDepth).apply();
- }
- static void write(AtomicFile target,ByteArrayOutputStream bytes,Bitmap mask)throws IOException{
-  FileOutputStream stream=target.startWrite();
-  try{
-   var out=new DataOutputStream(stream);
-   out.writeInt(bytes.size());bytes.writeTo(out);
-   if(mask!=null&&!mask.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException();
-   out.flush();target.finishWrite(stream);
-  }catch(IOException|RuntimeException e){target.failWrite(stream);throw e;}
+  if(saved.isHybrid())return saved;
+  return analyze(ctx,saved.image,saved.crop);
  }
  static Photo prepare(Context ctx,Uri uri)throws IOException{
   Bitmap b=ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.getContentResolver(),uri),(d,i,s)->{
@@ -152,13 +228,7 @@ final class Posters {
    double factor=Math.min(1,2048.0/Math.max(w,h));
    d.setTargetSize(Math.max(1,(int)(w*factor)),Math.max(1,(int)(h*factor)));
   });
-  try{
-   Bitmap depth=depthMap(ctx,b);
-   if(depth!=null)return new Photo(b,depth,null,true);
-   return new Photo(b,segment(ctx,b),null,false);
-  }catch(IOException|RuntimeException|LinkageError e){
-   return new Photo(b,null,null,false);
-  }
+  return analyze(ctx,b,null);
  }
  static ByteBuffer buffer(int bytes){return ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder());}
  static ByteBuffer loadAssetModel(Context ctx,String name)throws IOException{
@@ -171,6 +241,66 @@ final class Posters {
     ByteBuffer buf=buffer(bytes.length);buf.put(bytes).rewind();
     return buf;
    }
+  }
+ }
+ static Bitmap matteMap(Context ctx,Bitmap b){
+  try{
+   ByteBuffer model=loadAssetModel(ctx,"matte.tflite");
+   var opts=new Interpreter.Options().setNumThreads(4);
+   try(var engine=new Interpreter(model,opts)){
+    int[] inShape=engine.getInputTensor(0).shape();
+    if(inShape.length!=4)return null;
+    boolean nchw=(inShape[1]==3);
+    int inH=nchw?inShape[2]:inShape[1];
+    int inW=nchw?inShape[3]:inShape[2];
+    if(inH<=0||inW<=0)return null;
+
+    int[] rgb=new int[inW*inH];
+    Bitmap.createScaledBitmap(b,inW,inH,true).getPixels(rgb,0,inW,0,0,inW,inH);
+    var input=buffer(inW*inH*3*4);
+    if(nchw){
+     for(int ch=0;ch<3;ch++){
+      int shift=16-ch*8;
+      for(int c:rgb)input.putFloat((((c>>shift)&255)/127.5f)-1f);
+     }
+    }else{
+     for(int c:rgb){
+      input.putFloat((((c>>16)&255)/127.5f)-1f);
+      input.putFloat((((c>>8)&255)/127.5f)-1f);
+      input.putFloat(((c&255)/127.5f)-1f);
+     }
+    }
+    input.rewind();
+
+    int[] outShape=engine.getOutputTensor(0).shape();
+    int outH=outShape.length>=2?outShape[outShape.length-2]:inH;
+    int outW=outShape.length>=2?outShape[outShape.length-1]:inW;
+    int total=outW*outH;
+    var output=buffer(total*4);
+    engine.run(input,output);
+    output.rewind();
+
+    float[] alpha=new float[total];
+    output.asFloatBuffer().get(alpha);
+    int[] out=new int[total];
+    int fg=0;
+    for(int i=0;i<total;i++){
+     float a=Math.min(1f,Math.max(0f,alpha[i]));
+     int ai=Math.round(a*255f);
+     if(ai>160)fg++;
+     out[i]=Color.argb(ai,255,255,255);
+    }
+    if(fg<total/120||fg>total*0.98f)return null;
+    Bitmap full=Bitmap.createBitmap(out,outW,outH,Bitmap.Config.ARGB_8888);
+    int dstW=256;
+    int dstH=Math.max(128,Math.min(384,Math.round(256f*outH/Math.max(1f,outW))));
+    Bitmap scaled=Bitmap.createScaledBitmap(full,dstW,dstH,true);
+    full.recycle();
+    return scaled;
+   }
+  }catch(IOException|RuntimeException|LinkageError e){
+   Log.w("ADPhone","MODNet matte unavailable, falling back",e);
+   return null;
   }
  }
  static Bitmap depthMap(Context ctx,Bitmap b){
@@ -232,7 +362,6 @@ final class Posters {
      gray[i]=Color.argb(255,g,g,g);
     }
     Bitmap full=Bitmap.createBitmap(gray,outW,outH,Bitmap.Config.ARGB_8888);
-    // Keep a compact smooth map for fast disk IO and instant 60fps manual threshold updates.
     int dstW=256;
     int dstH=Math.max(128,Math.min(384,Math.round(256f*outH/Math.max(1f,outW))));
     Bitmap scaled=Bitmap.createScaledBitmap(full,dstW,dstH,true);
@@ -245,7 +374,7 @@ final class Posters {
     return scaled;
    }
   }catch(IOException|RuntimeException|LinkageError e){
-   Log.w("ADPhone","Depth Anything V2 unavailable, falling back to portrait segmenter",e);
+   Log.w("ADPhone","Depth Anything V2 unavailable",e);
    return null;
   }
  }

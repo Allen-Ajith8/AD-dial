@@ -14,16 +14,16 @@ final class PosterArt extends Drawable {
  void apply(CallPosters.Result result){
   loading=false;
   depth=result.depth();
-  manualDepth=result.manual();
+  depthMode=result.mode();
   depthCut=result.cut();
   update(result.photo());
  }
  boolean depth=true;
- boolean manualDepth=false;
+ int depthMode=Posters.MODE_AUTO;
  float depthCut=Posters.DEFAULT_CUT;
- Bitmap cachedSourceMask;
- Bitmap cachedMask;
+ Bitmap cachedSourceMatte,cachedSourceDepth,cachedMask;
  float cachedAutoCut=Posters.DEFAULT_CUT;
+ int cachedMode=-1;
  float cachedCut=-1f;
  int[] pixels;
  final boolean incoming,showTitle,dimScrim;
@@ -33,18 +33,23 @@ final class PosterArt extends Drawable {
  }
  void update(Posters.Photo next){photo=next;invalidateSelf();}
  Bitmap resolveMask(Posters.Photo p){
-  Bitmap raw=p.mask();
-  if(raw==null)return null;
-  if(!p.isDepth())return raw;
-  if(raw!=cachedSourceMask){
-   cachedSourceMask=raw;
-   cachedAutoCut=Posters.computeAutoCut(raw);
-   cachedCut=-1f;
+  Bitmap m=p.mask();
+  Bitmap d=p.depth();
+  if(m==null&&d==null)return null;
+  if(d!=cachedSourceDepth){
+   cachedSourceDepth=d;
+   cachedAutoCut=d==null?Posters.DEFAULT_CUT:Posters.computeAutoCut(d);
+   cachedMode=-1;
   }
-  float effective=manualDepth?depthCut:cachedAutoCut;
-  if(cachedMask==null||Math.abs(effective-cachedCut)>0.002f){
-   cachedMask=Posters.thresholdMask(raw,effective,Posters.DEFAULT_SOFT);
-   cachedCut=effective;
+  if(m!=cachedSourceMatte){
+   cachedSourceMatte=m;
+   cachedMode=-1;
+  }
+  float effectiveCut=(depthMode==Posters.MODE_MANUAL)?depthCut:cachedAutoCut;
+  if(cachedMask==null||cachedMode!=depthMode||Math.abs(effectiveCut-cachedCut)>0.002f){
+   cachedMask=Posters.fuseMask(m,d,depthMode,effectiveCut,Posters.DEFAULT_SOFT);
+   cachedMode=depthMode;
+   cachedCut=effectiveCut;
    pixels=null;
   }
   return cachedMask;
