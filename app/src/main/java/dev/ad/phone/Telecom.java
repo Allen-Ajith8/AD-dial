@@ -12,6 +12,7 @@ public class Telecom extends InCallService {
  Call primary;
  Call silenced;
  String ringChannel;
+ boolean alertAvailable;
  public void onSilenceRinger(){
   if(primary==null||state(primary)!=Call.STATE_RINGING)return;
   silenced=primary;
@@ -117,7 +118,8 @@ public class Telecom extends InCallService {
   live.add(c);
   c.registerCallback(cb);
   refresh();
-  if(primary==c && state(c)!=Call.STATE_RINGING && Phone.visible==null){
+  if(primary==c && c.getDetails().getCallDirection()!=Call.Details.DIRECTION_INCOMING
+     &&state(c)!=Call.STATE_RINGING && Phone.visible==null){
    try{startActivity(open());}catch(RuntimeException ignored){}
   }
  }
@@ -256,6 +258,7 @@ public class Telecom extends InCallService {
   checkWaiting();
   updateProximity();
   if(primary==null){
+   alertAvailable=false;
    nm.cancel(CallAlerts.RINGING);
    nm.cancel(CallAlerts.ACTIVE);
   }else{
@@ -269,13 +272,15 @@ public class Telecom extends InCallService {
    var answer=ring?(current!=null&&!canToggle(current)?open:button("answer")):null;
    boolean locked=getSystemService(KeyguardManager.class).isKeyguardLocked()||
      !getSystemService(PowerManager.class).isInteractive();
+   var settings=nm.getNotificationChannel(channel);
+   alertAvailable=ring&&nm.areNotificationsEnabled()&&settings!=null&&settings.getImportance()>=NotificationManager.IMPORTANCE_DEFAULT;
    try{
     nm.notify(ring?CallAlerts.RINGING:CallAlerts.ACTIVE,
       CallAlerts.call(this,ring,ring&&locked&&nm.canUseFullScreenIntent(),name(),label(),open,end,answer,primary.getDetails().getConnectTimeMillis(),channel));
    }catch(SecurityException|IllegalArgumentException ex){
     if(ring)try{
      nm.notify(CallAlerts.RINGING,CallAlerts.call(this,true,false,name(),label(),open,end,answer,0,channel));
-    }catch(SecurityException|IllegalArgumentException ignored){}
+    }catch(SecurityException|IllegalArgumentException ignored){alertAvailable=false;}
    }
   }
   if(Phone.visible!=null)Phone.visible.render();

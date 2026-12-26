@@ -177,7 +177,9 @@ impl Model {
             return out;
         }
         let tabs = ["Calls", "Contacts", "Keypad", "Search"];
-        if flags.contains('a') {
+        if flags.contains('I') {
+            out.push_str("link\tIncoming call · View options\tshowincoming\n")
+        } else if flags.contains('a') {
             out.push_str("link\tReturn to call\treturncall\n")
         } else if !flags.contains('d') {
             out.push_str("link\tSet as default phone\trole\n")
@@ -523,6 +525,15 @@ mod tests {
         let idx_hash = s.find("alpha\t#\ncontact\t911").unwrap();
         assert!(idx_a < idx_m && idx_m < idx_hash);
         assert!(!s.contains("section\tContacts"));
+    }
+    #[test]
+    fn compact_ringing_preserves_keypad_and_permissions() {
+        let mut m=Model::default();
+        m.event("prefill:5550100");
+        let s=m.screen("idle\t\tdnfI\n");
+        assert!(s.contains("showincoming") && s.contains("center\t5550100"));
+        m.event("tab:0");
+        assert!(!m.screen("idle\t\tdnfI\nR\tAlex\t5550100\t1\tToday\t1").contains("Alex"));
     }
     #[test]
     fn add_call_opens_an_empty_keypad_without_dialing() {

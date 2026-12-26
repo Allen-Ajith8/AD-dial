@@ -23,6 +23,7 @@ public class Phone extends Activity {
  ContactEdit editing;
  ActionSheet sheet;
  Call addingTo;
+ long openedCallId;
  final android.window.OnBackInvokedCallback cancelAdd=()->finishAdd(true);
  void beginAdd(Telecom service,Call selected){
   if(service!=Telecom.instance||service.primary!=selected||!service.canAdd())return;
@@ -124,7 +125,10 @@ public class Phone extends Activity {
  }
  public void onNewIntent(Intent i){super.onNewIntent(i);receive(i);if(visible==this)reload();}
  void receive(Intent i){
-  if("dev.ad.phone.SHOW".equals(i.getAction()))finishAdd(false);
+  if("dev.ad.phone.SHOW".equals(i.getAction())){
+   if(Telecom.instance!=null)openedCallId=Telecom.instance.id;
+   finishAdd(false);
+  }
   if(CallAlerts.VIEW_MISSED.equals(i.getAction())){
    if(details!=null)details.dismiss();
    Core.event("tab:0");Core.event("filter:1");
@@ -211,8 +215,12 @@ public class Phone extends Activity {
   boolean active=t!=null&&t.primary!=null;
   if(addingTo!=null&&(!active||t.primary!=addingTo||!t.canAdd()||getSystemService(KeyguardManager.class).isKeyguardLocked()))
    finishAdd(false);
-  boolean inCall=active&&addingTo==null;
-  syncSheet(active?t.id:0,active&&Telecom.state(t.primary)==Call.STATE_RINGING);
+  boolean ringing=active&&Telecom.state(t.primary)==Call.STATE_RINGING;
+  var nm=getSystemService(NotificationManager.class);
+  boolean compact=ringing&&!ui.active&&openedCallId!=t.id&&Build.VERSION.SDK_INT>=36&&
+    !getSystemService(KeyguardManager.class).isKeyguardLocked()&&nm.canPostPromotedNotifications()&&t.alertAvailable;
+  boolean inCall=active&&addingTo==null&&!compact;
+  syncSheet(active?t.id:0,ringing);
   if(inCall){
    if(editing!=null)editing.dismiss();
    editor.close();
@@ -220,10 +228,9 @@ public class Phone extends Activity {
   }
   setShowWhenLocked(inCall);setTurnScreenOn(inCall);
   if(!active&&getSystemService(KeyguardManager.class).isKeyguardLocked()){finish();return;}
-  var nm=getSystemService(NotificationManager.class);
   String flags=(role()?"d":"")+(CallAlerts.enabled(nm)?"n":"")+(nm.canUseFullScreenIntent()?"f":"")+
     (granted(READ_CONTACTS)?"p":"")+(granted(READ_CALL_LOG)?"r":"");
-  ui.show(Core.run(1,inCall?t.snapshot():"idle\t\t"+flags+(addingTo==null?"":"a")+"\n"+data));
+  ui.show(Core.run(1,inCall?t.snapshot():"idle\t\t"+flags+(compact?"I":addingTo==null?"":"a")+"\n"+data));
  }
  void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  boolean emergency(String number){
@@ -269,6 +276,7 @@ public class Phone extends Activity {
    Telecom t=Telecom.instance;
    if(cmd.isEmpty()){render();return;}
    switch(cmd){
+    case "showincoming":if(t!=null){openedCallId=t.id;render();}return;
     case "returncall":finishAdd(true);return;
     case "remind":case "message":{
      if(t==null||t.primary==null||Telecom.state(t.primary)!=Call.STATE_RINGING)return;
