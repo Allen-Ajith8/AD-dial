@@ -14,6 +14,34 @@ public class Telecom extends InCallService {
  CallEndpoint activeEndpoint;
  List<CallEndpoint> endpoints=List.of();
  PowerManager.WakeLock proximityLock;
+ final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+ Call changing;
+ int expectedState;
+ final Runnable holdTimeout=()->{
+  if(changing==null)return;
+  changing=null;
+  unavailable("Call state didn’t change. Check your network and try again.");
+  refresh();
+ };
+ void unavailable(String reason){
+  if(Phone.visible!=null)Phone.visible.message(reason);
+ }
+ static boolean canToggle(int state,int caps){
+  return (state==Call.STATE_ACTIVE||state==Call.STATE_HOLDING)&&(caps&Call.Details.CAPABILITY_HOLD)!=0;
+ }
+ boolean canToggle(Call call){
+  return call!=null&&changing==null&&canToggle(state(call),call.getDetails().getCallCapabilities());
+ }
+ void toggle(Call call){
+  if(!canToggle(call)){unavailable("Hold or resume is unavailable on this call.");return;}
+  changing=call;
+  expectedState=state(call)==Call.STATE_ACTIVE?Call.STATE_HOLDING:Call.STATE_ACTIVE;
+  handler.postDelayed(holdTimeout,5000);
+  try{
+   if(expectedState==Call.STATE_HOLDING)call.hold();else call.unhold();
+   refresh();
+  }catch(RuntimeException e){holdTimeout.run();}
+ }
  final List<Call> live=new ArrayList<>();
  final Call.Callback cb=new Call.Callback(){
   public void onStateChanged(Call c,int s){refresh();}
@@ -63,7 +91,7 @@ public class Telecom extends InCallService {
   boolean onEarpiece=activeEndpoint!=null
     ? activeEndpoint.getEndpointType()==CallEndpoint.TYPE_EARPIECE
     : (getCallAudioState()==null||getCallAudioState().getRoute()==CallAudioState.ROUTE_EARPIECE);
-  boolean shouldHold=primary!=null&&state(primary)!=Call.STATE_RINGING&&state(primary)!=Call.STATE_DISCONNECTED&&onEarpiece;
+  boolean shouldHold=primary!=null&&(state(primary)==Call.STATE_ACTIVE||state(primary)==Call.STATE_DIALING)&&onEarpiece;
   try{
    if(shouldHold){
     if(proximityLock==null){
@@ -79,6 +107,8 @@ public class Telecom extends InCallService {
   }catch(RuntimeException ignored){}
  }
  public void onDestroy(){
+  handler.removeCallbacksAndMessages(null);
+  changing=null;
   if(proximityLock!=null&&proximityLock.isHeld()){
    try{proximityLock.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY);}catch(RuntimeException ignored){}
   }
@@ -117,13 +147,16 @@ public class Telecom extends InCallService {
   Call h=held();
   String heldName=h==null?"":Core.safe(nameOf(h));
   return label()+"\t"+Core.safe(name())+"\t"+(a!=null&&a.isMuted()?"m":"")+
-    (isSpeaker()?"s":"")+(primary.getDetails().can(Call.Details.CAPABILITY_HOLD)?"h":"")+
+    (isSpeaker()?"s":"")+(canToggle(primary)?"h":"")+
     (h!=null?"w":"")+(!primary.getConferenceableCalls().isEmpty()||primary.getDetails().can(Call.Details.CAPABILITY_MERGE_CONFERENCE)?"c":"")+"\t"+heldName;
  }
  PendingIntent button(String action){
   return PendingIntent.getBroadcast(this,action.hashCode(),new Intent(this,Actions.class).setAction(action).setIdentifier(""+id).putExtra("id",id),PendingIntent.FLAG_IMMUTABLE);
  }
  void refresh(){
+  if(changing!=null&&(!live.contains(changing)||state(changing)==expectedState||state(changing)==Call.STATE_DISCONNECTED)){
+   handler.removeCallbacks(holdTimeout);changing=null;
+  }
   var nm=getSystemService(NotificationManager.class);
   int i=Integer.parseInt(Core.run(2,live.stream().map(c->c.getParent()==null?""+state(c):"7").collect(Collectors.joining(","))));
   Call next=i<0?null:live.get(i);
@@ -158,7 +191,7 @@ public class Telecom extends InCallService {
    case "reject": if(state(c)==2)c.reject(false,null);break;
    case "end": if(state(c)!=2)c.disconnect();break;
    case "mute": if(getCallAudioState()!=null)setMuted(!getCallAudioState().isMuted());break;
-   case "hold": if(state(c)==3)c.unhold();else c.hold();break;
+   case "hold": toggle(c);break;
    case "swap": if(held()!=null)held().unhold();break;
    case "merge": if(!c.getConferenceableCalls().isEmpty())c.conference(c.getConferenceableCalls().get(0));else c.mergeConference();break;
    default: if(action.startsWith("tone:")){

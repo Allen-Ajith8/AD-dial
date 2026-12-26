@@ -147,8 +147,10 @@ impl Model {
                 };
                 let middle = if mode == "Choose SIM" {
                     "Line\tsim"
-                } else if mode == "On hold" {
+                } else if mode == "On hold" && flags.contains('h') {
                     "Resume\thold"
+                } else if mode == "On hold" {
+                    "Resume\tdisabled"
                 } else if flags.contains('h') {
                     "Hold\thold"
                 } else {
@@ -514,6 +516,13 @@ mod tests {
         let idx_hash = s.find("alpha\t#\ncontact\t911").unwrap();
         assert!(idx_a < idx_m && idx_m < idx_hash);
         assert!(!s.contains("section\tContacts"));
+    }
+    #[test]
+    fn hold_controls_require_a_live_capability() {
+        let m = Model::default();
+        assert!(m.screen("Connected\tAlex\th").contains("Hold\thold"));
+        assert!(m.screen("On hold\tAlex\th").contains("Resume\thold"));
+        assert!(m.screen("On hold\tAlex\t").contains("Resume\tdisabled"));
     }
     #[test]
     fn held_call_banner() {

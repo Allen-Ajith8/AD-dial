@@ -132,6 +132,12 @@ public class DeviceChecks extends Phone {
   check(missed.number==2&&missed.contentIntent!=null&&missed.deleteIntent!=null,"missed");
   Log.i(TAG,"PASS incoming with and without full screen, ongoing and missed call notifications");
  }
+ void hold(){
+  int cap=android.telecom.Call.Details.CAPABILITY_HOLD;
+  check(Telecom.canToggle(4,cap)&&Telecom.canToggle(3,cap),"hold and resume");
+  check(!Telecom.canToggle(2,cap)&&!Telecom.canToggle(4,0),"unsupported hold");
+  Log.i(TAG,"PASS hold and resume capability gates");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -149,6 +155,7 @@ public class DeviceChecks extends Phone {
     directory();
     alphabet();
     notifications();
+    hold();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}
