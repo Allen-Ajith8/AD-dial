@@ -43,6 +43,19 @@ public class DeviceChecks extends Phone {
   check(ContactEdit.changes(null,"Sam","5550188").size()==3,"explicit new contact");
   Log.i(TAG,"PASS selected phone, version guard, read-only, missing, ambiguous and new contact");
  }
+ java.lang.ref.WeakReference<android.view.View> detached(){
+  var view=new android.view.View(this);
+  view.setTag("key");
+  Motion.liquidPill(view,40f,false);
+  check(Motion.scaleSpring(view)==Motion.scaleSpring(view)&&"key".equals(view.getTag()),"view springs");
+  return new java.lang.ref.WeakReference<>(view);
+ }
+ void animations(){
+  var ref=detached();
+  for(int i=0;i<5&&!ref.refersTo(null);i++)System.gc();
+  check(ref.refersTo(null),"retained animation view");
+  Log.i(TAG,"PASS detached animation view collected, existing keypad tag preserved");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -50,6 +63,7 @@ public class DeviceChecks extends Phone {
   ui.root.post(()->{
    try{
     contacts();
+    animations();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
   });

@@ -6,7 +6,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.WeakHashMap;
 
 final class Motion {
  static final float STIFF_TAP = 650f, DAMP_TAP = 0.66f;
@@ -15,7 +14,17 @@ final class Motion {
  static final float STIFF_SHEET = 320f, DAMP_SHEET = 0.84f;
  static final float STIFF_POP = 460f, DAMP_POP = 0.70f;
 
- private static final WeakHashMap<View, Map<String, Spring>> REGISTRY = new WeakHashMap<>();
+ // The view owns its springs. No static collection can keep a detached hierarchy alive.
+ private static final int SPRINGS_TAG = 0x7f0b0001;
+ @SuppressWarnings("unchecked")
+ private static Map<String, Spring> springs(View v) {
+  Map<String, Spring> map = (Map<String, Spring>) v.getTag(SPRINGS_TAG);
+  if (map == null) {
+   map = new HashMap<>();
+   v.setTag(SPRINGS_TAG, map);
+  }
+  return map;
+ }
 
  interface FloatConsumer {
   void accept(float value);
@@ -109,11 +118,7 @@ final class Motion {
  }
 
  static Spring of(View v, String key, float init, float threshold, FloatConsumer onUpdate) {
-  Map<String, Spring> map = REGISTRY.get(v);
-  if (map == null) {
-   map = new HashMap<>();
-   REGISTRY.put(v, map);
-  }
+  Map<String, Spring> map = springs(v);
   Spring s = map.get(key);
   if (s == null) {
    s = new Spring(v, init, threshold, onUpdate);
@@ -225,18 +230,13 @@ final class Motion {
  }
 
  static boolean isPillRunning(View pill) {
-  Map<String, Spring> map = REGISTRY.get(pill);
-  if (map == null) return false;
+  Map<String, Spring> map = springs(pill);
   Spring s = map.get("pillX");
   return s != null && s.running;
  }
 
  static void liquidPill(View pill, float targetX, boolean animate) {
-  Map<String, Spring> map = REGISTRY.get(pill);
-  if (map == null) {
-   map = new HashMap<>();
-   REGISTRY.put(pill, map);
-  }
+  Map<String, Spring> map = springs(pill);
   Spring[] ref = new Spring[1];
   Spring s = map.get("pillX");
   if (s == null) {
