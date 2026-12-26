@@ -382,7 +382,7 @@ public class Phone extends Activity {
     if(emergency(n)){
      if(!role()||!granted(CALL_PHONE)){emergencyFallback(tm,tel);return;}
      try{tm.placeCall(tel,new Bundle());}
-     catch(RuntimeException e){emergencyFallback(tm,tel);return;}
+     catch(RuntimeException unavailable){emergencyFallback(tm,tel);return;}
      finishAdd(false);Core.event("clear");render();return;
     }
     if(!role()){dispatch("role");return;}
