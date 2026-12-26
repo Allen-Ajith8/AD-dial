@@ -12,7 +12,7 @@ struct Model {
 }
 fn number(s: &str) -> String {
     s.chars()
-        .filter(|c| c.is_ascii_digit() || "+*#".contains(*c))
+        .filter(|c| c.is_ascii_digit() || "+*#,;".contains(*c))
         .take(100)
         .collect()
 }
@@ -457,6 +457,15 @@ mod tests {
         m.event("placed:+123#");
         assert_eq!(m.event("dial"), "");
         assert_eq!(m.digits, "+123#")
+    }
+    #[test]
+    fn preserve_post_dial_digits() {
+        let mut m = Model::default();
+        m.event("prefill:5550100;42");
+        assert_eq!(m.event("dial"), "call:5550100;42");
+        m.event("tab:0");
+        let screen = m.screen("idle\t\tdnfrp\nR\tAlex\t5550100,,42\t1\tToday\t1");
+        assert!(screen.contains("person\tAlex\t5550100,,42\t"));
     }
     #[test]
     fn call_waiting() {

@@ -164,7 +164,18 @@ public class Telecom extends InCallService {
   }catch(RuntimeException e){holdTimeout.run();}
  }
  final List<Call> live=new ArrayList<>();
+ final Map<Call,String> waits=new IdentityHashMap<>();
+ void proceed(Call call,String digits,boolean send){
+  if(instance!=this||primary!=call||state(call)!=Call.STATE_ACTIVE||!digits.equals(waits.get(call)))return;
+  waits.remove(call);
+  try{call.postDialContinue(send);}catch(RuntimeException error){unavailable("Unable to continue dialing.");}
+ }
  final Call.Callback cb=new Call.Callback(){
+  public void onPostDialWait(Call c,String remaining){
+   if(!live.contains(c)||remaining==null)return;
+   waits.put(c,remaining);
+   refresh();
+  }
   public void onStateChanged(Call c,int s){refresh();}
   public void onDetailsChanged(Call c,Call.Details d){if(live.contains(c))updateCallerId(c);refresh();}
   public void onConferenceableCallsChanged(Call c,List<Call> l){refresh();}
@@ -187,6 +198,7 @@ public class Telecom extends InCallService {
  }
  public void onCallRemoved(Call c){
   live.remove(c);
+  waits.remove(c);
   lookupNumbers.remove(c);contactNames.remove(c);
   networkKeys.remove(c);networkNames.remove(c);
   c.unregisterCallback(cb);

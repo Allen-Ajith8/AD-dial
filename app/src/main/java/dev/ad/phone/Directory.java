@@ -78,12 +78,14 @@ class Directory {
     if(c.getInt(2)!=0)result.append("F").append(line);
    }
   }catch(RuntimeException ignored){}
-  if(logs)try(var c=ctx.getContentResolver().query(CallLog.Calls.CONTENT_URI.buildUpon().appendQueryParameter("limit","300").build(),new String[]{"name","number","type","date","presentation","_id"},null,null,"date DESC")){
+  if(logs)try(var c=ctx.getContentResolver().query(CallLog.Calls.CONTENT_URI.buildUpon().appendQueryParameter("limit","300").build(),new String[]{"name","number","type","date","presentation","_id",CallLog.Calls.POST_DIAL_DIGITS},null,null,"date DESC")){
    while(c!=null&&c.moveToNext()){
     boolean allowed=c.getInt(4)==1;
     String n=allowed?Core.safe(c.getString(1)):"",name=allowed?Core.safe(c.getString(0)):"Private number";
     String key=CallerNames.key(n,domestic);
     if(!key.isEmpty())name=CallerNames.recent(saved.get(key),name,n,CallerNames.cached(names,key,now));
+    String post=Core.safe(c.getString(6));
+    if(!n.isBlank()&&post.matches("[,;][0-9*#,;]*")&&!n.contains(",")&&!n.contains(";"))n+=post;
     result.append("R\t").append(name.isBlank()?n:name).append("\t").append(n).append("\t").append(c.getInt(2)).append("\t")
       .append(DateUtils.getRelativeTimeSpanString(c.getLong(3),System.currentTimeMillis(),60000)).append("\t").append(c.getLong(5)).append("\n");
    }

@@ -830,7 +830,7 @@ class Ui {
        public void afterTextChanged(Editable s){
         if(syncingDigits)return;
         String raw=s.toString();
-        String cleaned=raw.replaceAll("[^0-9+*#]","");
+        String cleaned=raw.replaceAll("[^0-9+*#,;]","");
         if(!cleaned.equals(raw)){
          syncingDigits=true;
          ed.setText(cleaned);

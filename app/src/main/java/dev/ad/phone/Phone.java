@@ -59,6 +59,16 @@ public class Phone extends Activity {
   if(redraw)render();
  }
  ActionSheet audioPicker;
+ ActionSheet waitPrompt;
+ void showWait(Telecom service){
+  Call call=service.primary;
+  String digits=service.waits.get(call);
+  if(digits==null||Telecom.state(call)!=Call.STATE_ACTIVE||(sheet!=null&&sheet==waitPrompt))return;
+  waitPrompt=new ActionSheet(this,"Send the remaining digits?",null,List.of(
+   ActionSheet.Option.of("Send digits",()->service.proceed(call,digits,true)),
+   ActionSheet.Option.of("Skip",()->service.proceed(call,digits,false))));
+  showSheet(waitPrompt);
+ }
  void closeAudioPicker(){
   if(audioPicker!=null)audioPicker.dismiss();
  }
@@ -257,10 +267,12 @@ public class Phone extends Activity {
   String flags=(role()?"d":"")+(CallAlerts.enabled(nm)?"n":"")+(nm.canUseFullScreenIntent()?"f":"")+
     (granted(READ_CONTACTS)?"p":"")+(granted(READ_CALL_LOG)?"r":"");
   ui.show(Core.run(1,inCall?t.snapshot():"idle\t\t"+flags+(addingTo==null?"":"a")+"\n"+data));
+  if(inCall&&visible==this)showWait(t);
  }
  void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  boolean emergency(String number){
   if(number==null||number.isEmpty())return false;
+  number=number.split("[,;]",2)[0];
   try{return getSystemService(android.telephony.TelephonyManager.class).isEmergencyNumber(number);}
   catch(RuntimeException e){
    try{return android.telephony.PhoneNumberUtils.isLocalEmergencyNumber(this,number);}

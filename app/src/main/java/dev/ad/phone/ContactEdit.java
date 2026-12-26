@@ -212,7 +212,7 @@ final class ContactEdit extends Dialog {
      dismiss();
      if(p.details!=null)p.details.dismiss();
      p.reload();
-     p.ui.root.post(()->{if(!p.isDestroyed()&&!p.ui.active)p.showDetails(new String[]{"contact",full,PhoneNumberUtils.normalizeNumber(digits),digits,id});});
+     p.ui.root.post(()->{if(!p.isDestroyed()&&!p.ui.active)p.showDetails(new String[]{"contact",full,PhoneNumberUtils.stripSeparators(digits),digits,id});});
     });
    }catch(Exception e){
     p.runOnUiThread(()->{
