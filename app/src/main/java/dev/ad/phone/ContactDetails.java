@@ -228,6 +228,14 @@ final class ContactDetails extends Dialog {
      else p.editor.open(id,name);
     });
     posterSlot.addView(edit,topMargin(20,u.dp(58)));
+    String lookup=CallerNames.key(number,CallerNames.india(p));
+    if(id.isBlank()&&!lookup.isEmpty()&&p.granted(android.Manifest.permission.READ_CONTACTS)){
+     var search=u.label("Look Up Caller",16,u.blue);
+     search.setBackground(panel());
+     Motion.attachRow(search,u.highlight,u.dp(21));
+     search.setOnClickListener(v->confirmLookup(lookup));
+     posterSlot.addView(search,topMargin(10,u.dp(52)));
+    }
 
     renderPhones(phones);
     renderRecents(calls);
@@ -236,6 +244,29 @@ final class ContactDetails extends Dialog {
   });
  }
 
+ static Uri lookupUri(String key){
+  if(key.isEmpty()||!key.equals(CallerNames.key(key,false)))throw new IllegalArgumentException();
+  return Uri.parse("https://www.tellows.in/num").buildUpon().appendPath(key).build();
+ }
+ void confirmLookup(String key){
+  p.showSheet(new ActionSheet(p,"Search tellows India for "+key+"? Your browser will share this number with tellows. Community reports may be inaccurate.",
+   null,List.of(ActionSheet.Option.of("Search tellows India",()->{
+    if(!isShowing()||p.ui.active)return;
+    Directory.worker.execute(()->{
+     boolean unknown=false;
+     var uri=Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI,Uri.encode(key));
+     try(var c=p.getContentResolver().query(uri,new String[]{Contacts._ID},null,null,null)){
+      unknown=c!=null&&!c.moveToFirst();
+     }catch(RuntimeException ignored){}
+     boolean allowed=unknown;
+     p.runOnUiThread(()->{
+      if(!isShowing()||p.ui.active||Phone.visible!=p)return;
+      if(allowed)open(new Intent(Intent.ACTION_VIEW,lookupUri(key)));
+      else p.message("Lookup is only available for unsaved numbers with Contacts access.");
+     });
+    });
+   }))));
+ }
  void displayPhoto(Posters.Photo photo){
   body.removeViewAt(0);
   if(photo==null){

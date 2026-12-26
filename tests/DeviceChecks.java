@@ -172,6 +172,16 @@ public class DeviceChecks extends Phone {
    CallerNames.recent(null,"",number,found).equals(name),"contact precedence and Recents");
   prefs.edit().clear().apply();
   Log.i(TAG,"PASS Indian caller names, saved contact priority, privacy and expiry");
+  check(ContactDetails.lookupUri(key).toString().equals("https://www.tellows.in/num/%2B919876543210"),"lookup URL");
+  try{ContactDetails.lookupUri("112");throw new AssertionError("short code accepted");}
+  catch(IllegalArgumentException expected){}
+  var detail=new ContactDetails(this,new String[]{"person",key,key,"Today",""});
+  detail.confirmLookup(key);
+  var prompts=new ArrayList<android.view.View>();
+  sheet.sheet.findViewsWithText(prompts,key,android.view.View.FIND_VIEWS_WITH_TEXT);
+  check(sheet.isShowing()&&prompts.size()==1,"confirm exact number before lookup");
+  sheet.dismiss();
+  Log.i(TAG,"PASS manual lookup URL, confirmation and short code exclusion, browser unopened");
  }
  void callWaiting(){
   ui.show(Core.run(1,"Connected\tAlex\th\t"));
