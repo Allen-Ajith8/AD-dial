@@ -149,7 +149,30 @@ final class SettingsPage extends Dialog {
    return;
   }
   if(screen.equals("Speed Dial")){SpeedDial.grid(this);return;}
+  if(screen.equals("Answer & End Calls")){
+   var sound=group("CALL FEEDBACK");
+   toggle(sound,"Vibrate on answer and end","vibrate");
+   toggle(sound,"Default to speaker","speaker");
+   hint("Speaker is skipped when an external audio device is connected.");
+   var headset=group("HANDS-FREE");
+   toggle(headset,"Auto-answer on external audio","autoAnswer");
+   headset.addView(divider());
+   int delay=prefs().getInt("delay",5);
+   addRow(headset,"Answer delay",delay+" seconds",true,true,v->{
+    var choices=new java.util.ArrayList<PopItem>();
+    for(int seconds:new int[]{3,5,10,15})choices.add(new PopItem(seconds+" seconds",seconds==delay,()->{
+     prefs().edit().putInt("delay",seconds).apply();rebuild();
+    }));
+    showPopup(v,choices);
+   });
+   hint("Answers a single voice call only while Bluetooth or wired headphones are the active call audio route. Silencing the ringer cancels auto-answer.");
+   var power=group("SYSTEM");
+   link(power,"Power Button & Accessibility",()->system(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+   hint("Look for Power button ends call in Accessibility. Lift to ear depends on your phone’s gesture settings.");
+   return;
+  }
   var calls=group("CALLING");
+  link(calls,"Answer & End Calls",()->navigate("Answer & End Calls"));
   link(calls,"Speed Dial",()->navigate("Speed Dial"));
   link(calls,"Mobile Network",()->system(Settings.ACTION_NETWORK_OPERATOR_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
   link(calls,"Operator Settings",()->navigate("Operator Settings"));

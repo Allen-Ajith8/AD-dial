@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 
 public class Telecom extends InCallService {
  static Telecom instance;
+ final CallPreferences preferences=new CallPreferences(this);
  Call primary;
  final Map<Call,Long> connected=new IdentityHashMap<>();
  static long elapsedAtConnect(long wallNow,long elapsedNow,long connectedAt){
@@ -200,6 +201,7 @@ public class Telecom extends InCallService {
   }
  }
  public void onCallRemoved(Call c){
+  preferences.removed(c);
   live.remove(c);
   waits.remove(c);
   lookupNumbers.remove(c);contactNames.remove(c);
@@ -383,6 +385,7 @@ public class Telecom extends InCallService {
    id=System.nanoTime();Core.event("idle");
   }
   primary=next;
+  preferences.update();
   if(CallRecorder.active()&&!CallRecorder.current())CallRecorder.stopCurrent();
   checkWaiting();
   updateProximity();
