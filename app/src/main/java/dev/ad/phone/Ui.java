@@ -37,7 +37,19 @@ class Ui {
  private String posterNumber="";
  private java.util.concurrent.CompletableFuture<CallPosters.Result> callPhoto;
  boolean buildingKeypad=false;
- int start,end;
+ final class PageAdapter extends BaseAdapter {
+  String[] data;
+  int first,count;
+  PageAdapter(String[] data,int first,int end){replace(data,first,end);}
+  void replace(String[] next,int from,int end){
+   data=next;first=from;count=end-from;
+   notifyDataSetChanged();
+  }
+  public int getCount(){return count;}
+  public String getItem(int pos){return data[first+pos];}
+  public long getItemId(int pos){return pos;}
+  public View getView(int pos,View v,ViewGroup parent){return row(getItem(pos));}
+ }
  final boolean dark;
  int white,grey,blue,surface,key,highlight;
  boolean active;
@@ -161,7 +173,11 @@ class Ui {
   boolean isCall=screen.startsWith("caller\t");
   if(isCall&&Arrays.asList(next).contains("incoming")&&Arrays.equals(rows,next)&&ringId==(Telecom.instance==null?0:Telecom.instance.id))return;
   colors(isCall);
-  if(editing&&list!=null){rows=next;start=Arrays.asList(rows).indexOf("list")+1;end=Arrays.asList(rows).indexOf("stop");((BaseAdapter)list.getAdapter()).notifyDataSetChanged();return;}
+  if(editing&&list!=null){
+   rows=next;
+   ((PageAdapter)list.getAdapter()).replace(next,Arrays.asList(next).indexOf("list")+1,Arrays.asList(next).indexOf("stop"));
+   return;
+  }
   if(!isCall){
    callPhoto=null;posterNumber="";
    int newTab=next.length>0?parseTab(next[next.length-1]):0;
@@ -199,9 +215,8 @@ class Ui {
     int nextList=Arrays.asList(next).indexOf("list");
     int nextStop=Arrays.asList(next).indexOf("stop");
     if(nextList>=0&&nextStop>nextList){
-     rows=next;start=nextList+1;end=nextStop;
-     if(indexBar!=null)indexBar.index(rows,start,end);
-     ((BaseAdapter)list.getAdapter()).notifyDataSetChanged();
+     if(indexBar!=null)indexBar.index(rows,nextList+1,nextStop);
+     ((PageAdapter)list.getAdapter()).replace(next,nextList+1,nextStop);
      return;
     }
    }
@@ -248,19 +263,14 @@ class Ui {
      });newPage.addView(input,-1,dp(48));continue;
     }
     if(line.equals("list")){
-     start=i+1;end=Arrays.asList(rows).indexOf("stop");i=end;
+     int start=i+1,end=Arrays.asList(rows).indexOf("stop");i=end;
      list=new ListView(p);list.setDivider(null);list.setVerticalScrollBarEnabled(false);
      list.setClipToPadding(false);list.setPadding(0,0,newTab==1?dp(26):0,dp(90));
      list.setOnScrollListener(new AbsListView.OnScrollListener(){
       public void onScrollStateChanged(AbsListView view,int scrollState){if(glassStage!=null)glassStage.invalidate();}
       public void onScroll(AbsListView view,int first,int visible,int total){if(glassStage!=null)glassStage.invalidate();}
      });
-     list.setAdapter(new BaseAdapter(){
-      public int getCount(){return end-start;}
-      public Object getItem(int pos){return rows[start+pos];}
-      public long getItemId(int pos){return pos;}
-      public View getView(int pos,View v,ViewGroup parent){return row(rows[start+pos]);}
-     });
+     list.setAdapter(new PageAdapter(rows,start,end));
      if(newTab==1){
       var listWrap=new FrameLayout(p);
       listWrap.addView(list,new FrameLayout.LayoutParams(-1,-1));

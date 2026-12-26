@@ -346,7 +346,10 @@ public class DeviceChecks extends Phone {
  void interruptedTabs(){
   String fixture="idle\t\tdnfrp\nC\tAlex\t5550000\t0\t5550000\tk\nC\tZed\t5552222\t0\t5552222\tz\nR\tJamie\t5551111\t1\tToday\t1\n";
   Core.event("tab:0");ui.show(Core.run(1,fixture));
+  var previous=ui.list.getAdapter();
+  int count=previous.getCount();
   Core.event("tab:1");ui.show(Core.run(1,fixture));
+  check(previous.getCount()==count&&previous.getItem(count-1).toString().contains("Jamie"),"outgoing list owns its rows");
   Core.event("tab:2");ui.show(Core.run(1,fixture));
   ui.show(Core.run(1,"Incoming call\tAlex\t\t"));
   check(ui.active&&ui.contentStage==null,"incoming call replaces animated pages");
