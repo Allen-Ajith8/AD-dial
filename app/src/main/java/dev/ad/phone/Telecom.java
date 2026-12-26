@@ -23,7 +23,7 @@ public class Telecom extends InCallService {
   if(primary==silenced||foregroundLine()!=null||held()!=null||
     (extras!=null&&extras.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED)))return "incoming";
   if(ringChannel==null){
-   try{ringChannel=RingSettings.channel(this,RingSettings.resolve(this,RingSettings.DEFAULT));}
+   try{ringChannel=RingSettings.channel(this,RingSettings.resolve(this,RingSettings.numberKey(this,number(primary))));}
    catch(RuntimeException e){
     try{ringChannel=RingSettings.channel(this,android.provider.Settings.System.DEFAULT_RINGTONE_URI);}
     catch(RuntimeException unavailable){return "incoming";}

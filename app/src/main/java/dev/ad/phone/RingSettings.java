@@ -19,6 +19,21 @@ final class RingSettings {
   if(saved!=null)target=saved.getString("ringTarget");
  }
  static SharedPreferences prefs(Context ctx){return ctx.getSharedPreferences("ringtones",0);}
+ static String numberKey(Context ctx,String number){
+  if(number==null||number.isBlank())return DEFAULT;
+  String normalized=android.telephony.PhoneNumberUtils.stripSeparators(number);
+  if(normalized.isEmpty())return DEFAULT;
+  try{
+   var tm=ctx.getSystemService(android.telephony.TelephonyManager.class);
+   String country=tm.getNetworkCountryIso();
+   if(country.isEmpty())country=tm.getSimCountryIso();
+   if(!country.isEmpty()){
+    String full=android.telephony.PhoneNumberUtils.formatNumberToE164(normalized,country.toUpperCase(Locale.ROOT));
+    if(full!=null)normalized=full;
+   }
+  }catch(RuntimeException ignored){}
+  return "number:"+normalized;
+ }
  static Uri resolve(Context ctx,String key){
   var store=prefs(ctx);
   String fallback=store.getString(DEFAULT,Settings.System.DEFAULT_RINGTONE_URI.toString());
@@ -74,6 +89,7 @@ final class RingSettings {
    edit.putString(key,uri.toString()).putString("name:"+key,title);
   }
   edit.apply();
+  if(p.details!=null)p.details.refreshRingtones();
   p.message("Ringtone · "+title(p,key));
  }
  // Android channels have immutable sound settings. Reuse one channel per distinct sound.

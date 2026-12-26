@@ -30,6 +30,10 @@ final class ContactDetails extends Dialog {
  float downX,downY,lastX,velX;
  long lastTime;
  List<CallEntry> loadedCalls=List.of();
+ final Map<TextView,String> ringtoneLabels=new HashMap<>();
+ void refreshRingtones(){
+  ringtoneLabels.forEach((label,key)->label.setText(RingSettings.title(p,key)));
+ }
  String resolvedId="";
 
  ContactDetails(dev.ad.phone.Phone phone,String[] row){
@@ -227,6 +231,7 @@ final class ContactDetails extends Dialog {
 
  void renderPhones(List<PhoneEntry> phones){
   phonesSlot.removeAllViews();
+  ringtoneLabels.clear();
   var card=card();
   for(int i=0;i<phones.size();i++){
    if(i>0)card.addView(divider());
@@ -250,6 +255,23 @@ final class ContactDetails extends Dialog {
     return true;
    });
    card.addView(row,-1,-2);
+   String ringKey=RingSettings.numberKey(p,pe.raw());
+   if(!ringKey.equals(RingSettings.DEFAULT)){
+    card.addView(divider());
+    var tone=new LinearLayout(p);tone.setGravity(Gravity.CENTER_VERTICAL);
+    tone.setPadding(u.dp(16),0,u.dp(14),0);
+    tone.addView(u.label("Ringtone",16,u.white),-2,-2);
+    var selected=u.label(RingSettings.title(p,ringKey),15,u.grey);
+    selected.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+    selected.setPadding(u.dp(12),0,u.dp(8),0);
+    tone.addView(selected,new LinearLayout.LayoutParams(0,-2,1));
+    ringtoneLabels.put(selected,ringKey);
+    tone.addView(u.image("next",null,15,u.grey),u.dp(18),u.dp(22));
+    tone.setContentDescription("Ringtone for "+pe.formatted());
+    Motion.attachRow(tone,u.highlight,u.dp(16));
+    tone.setOnClickListener(v->p.rings.choose(ringKey));
+    card.addView(tone,-1,u.dp(48));
+   }
   }
   phonesSlot.addView(card,topMargin(14));
  }

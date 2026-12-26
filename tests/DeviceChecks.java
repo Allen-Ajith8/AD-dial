@@ -175,6 +175,17 @@ public class DeviceChecks extends Phone {
   check(channel!=null&&channel.getSound()!=null&&channel.getAudioAttributes().getUsage()==android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE,"ring channel");
   Log.i(TAG,"PASS default ringtone channel, no playback");
  }
+ void perNumberRing(){
+  var prefs=RingSettings.prefs(this);
+  String first=RingSettings.numberKey(this,"+1 (202) 555-0101"),second=RingSettings.numberKey(this,"+12025550102");
+  check(first.equals(RingSettings.numberKey(this,"+12025550101"))&&!first.equals(second),"ringtone identity");
+  prefs.edit().putString("default","content://test/base").putString(first,"content://test/mobile").apply();
+  check(RingSettings.resolve(this,first).getPath().equals("/mobile")&&RingSettings.resolve(this,second).getPath().equals("/base"),"per-number override");
+  prefs.edit().remove(first).apply();
+  check(RingSettings.resolve(this,first).getPath().equals("/base"),"inherit app default");
+  prefs.edit().clear().apply();
+  Log.i(TAG,"PASS separate ringtone keys, normalized numbers, default inheritance and reset");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -196,6 +207,7 @@ public class DeviceChecks extends Phone {
     callWaiting();
     emergencyCheck();
     defaultRing();
+    perNumberRing();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}
