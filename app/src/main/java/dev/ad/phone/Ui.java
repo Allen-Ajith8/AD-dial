@@ -158,6 +158,7 @@ class Ui {
   return 0;
  }
  void showEnd(String duration){
+  root.setForeground(null);
   root.removeAllViews();
   root.setContentDescription("Call ended · "+duration);
   if(root.getBackground() instanceof PosterArt art){
@@ -173,6 +174,7 @@ class Ui {
   boolean isCall=screen.startsWith("caller\t");
   if(isCall&&Arrays.asList(next).contains("incoming")&&Arrays.equals(rows,next)&&ringId==(Telecom.instance==null?0:Telecom.instance.id))return;
   colors(isCall);
+  root.setForeground(isCall&&Arrays.asList(next).contains("incoming")&&p.getSharedPreferences("calling",0).getBoolean("edge",false)?new EdgeLight(root):null);
   if(editing&&list!=null){
    rows=next;
    ((PageAdapter)list.getAdapter()).replace(next,Arrays.asList(next).indexOf("list")+1,Arrays.asList(next).indexOf("stop"));

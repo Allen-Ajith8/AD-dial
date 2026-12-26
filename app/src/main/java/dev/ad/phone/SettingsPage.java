@@ -229,6 +229,24 @@ final class SettingsPage extends Dialog {
   link(calls,"Speed Dial",()->navigate("Speed Dial"));
   link(calls,"Mobile Network",()->system(Settings.ACTION_NETWORK_OPERATOR_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
   link(calls,"Operator Settings",()->navigate("Operator Settings"));
+  var light=group("INCOMING CALLS");
+  toggle(light,"Edge lighting","edge");
+  light.addView(divider());
+  int color=prefs().getInt("edgeColor",0);
+  addRow(light,"Lighting Color",EdgeLight.names[color],true,true,v->{
+   var choices=new java.util.ArrayList<PopItem>();
+   for(int i=0;i<EdgeLight.names.length;i++){
+    int index=i;
+    choices.add(new PopItem(EdgeLight.names[i],color==i,()->{
+     prefs().edit().putInt("edgeColor",index).apply();rebuild();
+     var preview=new EdgeLight(page);page.setForeground(preview);
+     page.postDelayed(()->{if(page.getForeground()==preview)page.setForeground(null);},2600);
+    }));
+   }
+   showPopup(v,choices);
+  });
+  hint("Lights the border of the full-screen incoming call. Choose a color to preview.");
+  link(light,"Flash Notifications",()->system("android.settings.FLASH_NOTIFICATIONS_SETTINGS",Settings.ACTION_ACCESSIBILITY_SETTINGS));
   // Sounds & Caller ID
   body.addView(sectionHeader("SOUNDS & CALLER ID"));
   var soundsCard = card();
