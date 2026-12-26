@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 public class Telecom extends InCallService {
  static Telecom instance;
  final CallPreferences preferences=new CallPreferences(this);
+ final CallFilter filter=new CallFilter(this);
  Call primary;
  final Map<Call,Long> connected=new IdentityHashMap<>();
  static long elapsedAtConnect(long wallNow,long elapsedNow,long connectedAt){
@@ -194,6 +195,7 @@ public class Telecom extends InCallService {
   live.add(c);
   updateCallerId(c);
   c.registerCallback(cb);
+  filter.screen(c);
   refresh();
   if(primary==c && c.getDetails().getCallDirection()!=Call.Details.DIRECTION_INCOMING
      &&state(c)!=Call.STATE_RINGING && Phone.visible==null){
@@ -203,6 +205,7 @@ public class Telecom extends InCallService {
  public void onCallRemoved(Call c){
   preferences.removed(c);
   live.remove(c);
+  filter.pending.remove(c);
   waits.remove(c);
   lookupNumbers.remove(c);contactNames.remove(c);
   networkKeys.remove(c);networkNames.remove(c);
@@ -376,7 +379,7 @@ public class Telecom extends InCallService {
   var nm=getSystemService(NotificationManager.class);
   for(Call c:live)rememberConnection(c);
   Call previous=primary;
-  int i=Integer.parseInt(Core.run(2,live.stream().map(c->c.getParent()==null?""+state(c):"7").collect(Collectors.joining(","))));
+  int i=Integer.parseInt(Core.run(2,live.stream().map(c->c.getParent()==null&&!filter.checking(c)?""+state(c):"7").collect(Collectors.joining(","))));
   Call next=i<0?null:live.get(i);
   if(next!=primary){
    fallbackShown=null;

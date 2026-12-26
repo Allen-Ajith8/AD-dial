@@ -190,7 +190,41 @@ final class SettingsPage extends Dialog {
    hint("Look for Power button ends call in Accessibility. Lift to ear depends on your phone’s gesture settings.");
    return;
   }
+  if(screen.equals("Block & Filter")){
+   var rules=group("INCOMING CALLS");
+   toggle(rules,"Block private numbers","private");
+   toggle(rules,"Block unsaved numbers","unsaved");
+   if(!p.granted(android.Manifest.permission.READ_CONTACTS))
+    link(rules,"Allow Contacts Access",()->p.dispatch("perm:p"));
+   hint("Unsaved numbers are checked against Contacts. Calls pass through if lookup fails. These rules apply to calls only.");
+   var lists=group("AD PHONE");
+   for(String type:List.of("Blocklist","Allowlist")){
+    if(lists.getChildCount()>0)lists.addView(divider());
+    addRow(lists,type,""+CallFilter.list(p,type).size(),true,true,()->navigate(type));
+   }
+   hint("Allowed numbers bypass AD Phone filters. Android’s own blocked numbers are separate.");
+   link(group("SYSTEM"),"Blocked Numbers",()->system("android.telecom.action.MANAGE_BLOCKED_NUMBERS"));
+   return;
+  }
+  if(screen.equals("Blocklist")||screen.equals("Allowlist")){
+   String type=screen;
+   var numbers=group("PHONE NUMBERS");
+   link(numbers,"Add Number",()->{
+    var field=new android.widget.EditText(p);field.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+    field.setTextColor(u.white);field.setGravity(Gravity.CENTER);field.setHint("Phone number");field.setHintTextColor(u.grey);
+    p.showSheet(new ActionSheet(p,"Add to "+type,field,List.of(ActionSheet.Option.of("Add",()->{
+     String key=CallFilter.key(p,field.getText().toString());
+     if(key.isEmpty()||p.emergency(key)){p.message("Enter a regular phone number.");return;}
+     CallFilter.put(p,type,key,true);rebuild();
+    }))));
+   });
+   for(String n:CallFilter.list(p,type))link(numbers,n,()->p.showSheet(new ActionSheet(p,n,null,List.of(
+    ActionSheet.Option.destructive("Remove from "+type,()->{CallFilter.put(p,type,n,false);rebuild();})))));
+   hint("Adding a number moves it out of the other list.");
+   return;
+  }
   var calls=group("CALLING");
+  link(calls,"Block & Filter",()->navigate("Block & Filter"));
   link(calls,"Answer & End Calls",()->navigate("Answer & End Calls"));
   link(calls,"Speed Dial",()->navigate("Speed Dial"));
   link(calls,"Mobile Network",()->system(Settings.ACTION_NETWORK_OPERATOR_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
@@ -630,7 +664,7 @@ final class SettingsPage extends Dialog {
   if (closing) return;
   if(!screen.equals("Settings")){
    Motion.txSpring(page).snap(0);Motion.alphaSpring(page).snap(1);
-   navigate("Settings");return;
+   navigate(screen.equals("Blocklist")||screen.equals("Allowlist")?"Block & Filter":"Settings");return;
   }
   closing = true;
   Motion.popOutRight(page, page.getWidth() > 0 ? page.getWidth() : u.dp(360), super::dismiss);
