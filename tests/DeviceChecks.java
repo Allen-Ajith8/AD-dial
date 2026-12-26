@@ -99,6 +99,27 @@ public class DeviceChecks extends Phone {
   check(Directory.loadCache(this,true,true).equals("fresh"),"disk cache generation");
   Log.i(TAG,"PASS stale cache rejected in memory and on disk, permission isolation");
  }
+ void alphabet(){
+  var bar=new IndexBar(this,0xff000000,10);
+  bar.layout(0,0,48,1096);
+  String[] rows={"alpha\tA","Ann","Amy","Ava","alpha\tD","Dan","alpha\tZ","Zac","Zoe"};
+  bar.index(rows,0,rows.length);
+  int[] position={-1};
+  bar.listener=new IndexBar.Listener(){
+   public void onScrub(char letter,int pos,float y){
+    check(pos>=position[0]&&pos<rows.length,"backward scrub at "+letter);
+    position[0]=pos;
+   }
+   public void onRelease(){}
+  };
+  for(int y=0;y<=1096;y+=4){
+   var e=android.view.MotionEvent.obtain(0,y,y==0?0:2,20,y,0);
+   bar.onTouchEvent(e);
+   e.recycle();
+  }
+  check(position[0]==rows.length-1,"final letter");
+  Log.i(TAG,"PASS continuous alphabet drag across empty sections to last contact");
+ }
  @Override void reload(){
   if(started)return;
   started=true;
@@ -114,6 +135,7 @@ public class DeviceChecks extends Phone {
     incoming();
     audio();
     directory();
+    alphabet();
     Log.i(TAG,"ALL PASS");
    }catch(Throwable e){Log.e(TAG,"FAIL",e);}
    finally{finishAndRemoveTask();}

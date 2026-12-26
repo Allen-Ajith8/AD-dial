@@ -61,11 +61,11 @@ final class IndexBar extends View {
   invalidate();
  }
 
- private int nearestStart(int idx) {
+ private int nearestBoundary(int idx) {
   if (letterStart[idx] >= 0) return letterStart[idx];
   for (int d = 1; d < LETTERS.length(); d++) {
    if (idx + d < LETTERS.length() && letterStart[idx + d] >= 0) return letterStart[idx + d];
-   if (idx - d >= 0 && letterStart[idx - d] >= 0) return letterStart[idx - d];
+   if (idx - d >= 0 && letterEnd[idx - d] >= 0) return letterEnd[idx - d];
   }
   return -1;
  }
@@ -110,7 +110,7 @@ final class IndexBar extends View {
    if (letterStart[idx] >= 0) {
     pos = letterStart[idx] + Math.round(within * Math.max(0, letterEnd[idx] - letterStart[idx]));
    } else {
-    pos = nearestStart(idx);
+    pos = nearestBoundary(idx);
    }
    boolean letterChanged = (idx != active);
    if (letterChanged) {
