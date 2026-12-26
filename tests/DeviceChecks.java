@@ -257,7 +257,7 @@ public class DeviceChecks extends Phone {
   var alert=CallAlerts.ended(this,"01:03");
   check(alert.getTimeoutAfter()==CallAlerts.END_MS&&alert.extras.getString("android.title").contains("01:03"),"end duration and timeout");
   if(android.os.Build.VERSION.SDK_INT>=36)check(alert.hasPromotableCharacteristics(),"call ended promotion");
-  ui.showEnd("01:03");
+  callEnded("01:03");
   check(ui.root.getChildCount()==1&&ui.root.getContentDescription().toString().contains("01:03"),"full screen end");
   Log.i(TAG,"PASS call ended display, elapsed duration and one-second Live Alert");
  }
@@ -287,9 +287,20 @@ public class DeviceChecks extends Phone {
     providerColumns();
     outputDevices();
     ended();
-    Log.i(TAG,"ALL PASS");
-   }catch(Throwable e){Log.e(TAG,"FAIL",e);}
-   finally{finishAndRemoveTask();}
+    ui.root.postDelayed(()->{
+     try{
+      check(showingEnd,"end screen vanished early");
+      ui.root.postDelayed(()->{
+       try{
+        check(!showingEnd&&!ui.active&&ui.root.getContentDescription()==null,"end screen did not return to idle");
+        Log.i(TAG,"PASS end screen visible at 800 ms and cleared by 1400 ms");
+        Log.i(TAG,"ALL PASS");
+       }catch(Throwable e){Log.e(TAG,"FAIL",e);}
+       finally{finishAndRemoveTask();}
+      },600);
+     }catch(Throwable e){Log.e(TAG,"FAIL",e);finishAndRemoveTask();}
+    },800);
+   }catch(Throwable e){Log.e(TAG,"FAIL",e);finishAndRemoveTask();}
   });
  }
 }
