@@ -14,6 +14,7 @@ import static android.Manifest.permission.*;
 public class Phone extends Activity {
  static Phone visible;
  final EarGesture ear=new EarGesture(this);
+ final RingFlash flash=new RingFlash(this);
  String data="",query="";
  String dataKey="";
  Ui ui;
@@ -206,7 +207,7 @@ public class Phone extends Activity {
   }
  }
  public void onResume(){super.onResume();visible=this;reload();if(settingsPage!=null&&settingsPage.isShowing())settingsPage.rebuild();}
- public void onPause(){ear.stop();if(visible==this)visible=null;super.onPause();}
+ public void onPause(){flash.stop();ear.stop();if(visible==this)visible=null;super.onPause();}
  void reload(){
   long token=Directory.generation.incrementAndGet();
   boolean p=granted(READ_CONTACTS),r=granted(READ_CALL_LOG);
@@ -239,7 +240,12 @@ public class Phone extends Activity {
  }
  public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
   super.onRequestPermissionsResult(request,permissions,results);
-  if(request==CallRecorder.REQUEST){
+  if(request==RingFlash.REQUEST){
+   boolean enabled=granted(CAMERA);
+   getSharedPreferences("calling",0).edit().putBoolean("flash",enabled).apply();
+   if(!enabled)message("Allow camera access to use the flash.");
+   if(settingsPage!=null)settingsPage.rebuild();
+  }else if(request==CallRecorder.REQUEST){
    message(granted(RECORD_AUDIO)?"Tap the recording option again to confirm.":"Microphone permission denied.");
   }else if(request==71){
    if(editing!=null&&granted(WRITE_CONTACTS))editing.save();
@@ -313,6 +319,7 @@ public class Phone extends Activity {
    finishAdd(false);
   boolean ringing=active&&Telecom.state(t.primary)==Call.STATE_RINGING;
   ear.update(t);
+  flash.update(t);
   var nm=getSystemService(NotificationManager.class);
   boolean inCall=active&&addingTo==null;
   syncSheet(active?t.id:0,ringing);

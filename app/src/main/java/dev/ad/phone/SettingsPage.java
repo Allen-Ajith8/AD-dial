@@ -77,8 +77,11 @@ final class SettingsPage extends Dialog {
   var sw=new android.widget.Switch(p);
   sw.setText(label);sw.setTextSize(16);sw.setTextColor(u.white);
   sw.setSwitchPadding(u.dp(8));sw.setPadding(u.dp(16),u.dp(10),u.dp(14),u.dp(10));
-  sw.setMinHeight(u.dp(54));sw.setChecked(prefs().getBoolean(key,false));
+  sw.setMinHeight(u.dp(54));sw.setChecked(prefs().getBoolean(key,false)&&(!key.equals("flash")||p.granted(android.Manifest.permission.CAMERA)));
   sw.setOnCheckedChangeListener((v,on)->{
+   if(on&&key.equals("flash")&&!p.granted(android.Manifest.permission.CAMERA)){
+    p.requestPermissions(new String[]{android.Manifest.permission.CAMERA},RingFlash.REQUEST);return;
+   }
    prefs().edit().putBoolean(key,on).apply();body.post(this::rebuild);
   });
   c.addView(sw,-1,-2);
@@ -267,7 +270,10 @@ final class SettingsPage extends Dialog {
    showPopup(v,choices);
   });
   hint("Lights the border of the full-screen incoming call. Choose a color to preview.");
-  link(light,"Flash Notifications",()->system("android.settings.FLASH_NOTIFICATIONS_SETTINGS",Settings.ACTION_ACCESSIBILITY_SETTINGS));
+  var flash=group("LOCK SCREEN");
+  toggle(flash,"Flash on incoming calls","flash");
+  link(flash,"System Flash Notifications",()->system("android.settings.FLASH_NOTIFICATIONS_SETTINGS",Settings.ACTION_ACCESSIBILITY_SETTINGS));
+  hint("Flashes the camera light while the incoming call screen is visible and the phone is locked. No pictures are taken.");
   // Sounds & Caller ID
   body.addView(sectionHeader("SOUNDS & CALLER ID"));
   var soundsCard = card();
