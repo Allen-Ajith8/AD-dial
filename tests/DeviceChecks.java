@@ -34,6 +34,9 @@ public class DeviceChecks extends Phone {
   var locked=new ContactEdit.Field(4,2,"555-0199",7,true,mime);
   var people=ContactLists.people("C\tAlex\t5550100\t0\t5550100\tone\nC\tAlex\t5550123\t0\t5550123\tone\nR\tAlex\t5550128\t1\tToday\t3");
   check(people.size()==1&&people.get(0).vcard().lines().filter(s->s.startsWith("TEL")).count()==2,"bulk vCards");
+  people.add(new ContactLists.Person("two","Sam",List.of("555-0100","5550129")));
+  check(Duplicates.find(people).size()==1,"duplicate across contact records");
+  Log.i(TAG,"PASS contact grouping, multi-number vCard and duplicate detection");
   var store=new Fixture();
   var entry=ContactEdit.select(List.of(name),List.of(first,second),"5550199");
   for(var op:ContactEdit.changes(entry,"Sam","5550188"))op.apply(store,new ContentProviderResult[0],0);

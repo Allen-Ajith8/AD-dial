@@ -575,6 +575,7 @@ class Ui {
      case "Manage Contacts" -> p.showSheet(new ActionSheet(p,"Manage Contacts",null,List.of(
       ActionSheet.Option.of("View & Edit Contacts",()->p.dispatch("tab:1")),
       ActionSheet.Option.of("New Contact",()->p.editContact("","","")),
+      ActionSheet.Option.of("Review Duplicates",()->Duplicates.review(p)),
       ActionSheet.Option.of("Groups & Bulk Share",()->ContactLists.open(p,null)),
       ActionSheet.Option.of("Contact Accounts",()->{
        try{p.startActivity(new android.content.Intent(android.provider.Settings.ACTION_SYNC_SETTINGS)
