@@ -607,14 +607,33 @@ class Ui {
  View favorites(String line){
   var sc=new HorizontalScrollView(p);sc.setHorizontalScrollBarEnabled(false);
   var strip=new LinearLayout(p);sc.addView(strip);
-  for(String cell:line.split("\\|")){
-   if(cell.equals("favorites"))continue;
+  var order=p.getSharedPreferences("favorites",0);
+  var cells=new ArrayList<>(Arrays.asList(line.split("\\|")));
+  cells.remove("favorites");
+  cells.sort(Comparator.comparingInt(cell->order.getInt(cell,Integer.MAX_VALUE)));
+  for(String cell:cells){
+   int index=cells.indexOf(cell);
    var f=cell.split("\t",-1);
    var box=new LinearLayout(p);box.setOrientation(1);box.setGravity(17);
    View av=avatar(f[1],52);
    box.addView(av,dp(52),dp(52));
    box.addView(label(f[1].split(" ")[0],13,white),dp(68),dp(26));
    Motion.attachButton(box,av,0.88f,dp(52));
+   box.setOnLongClickListener(v->{
+    var options=new ArrayList<ActionSheet.Option>();
+    for(int to:new int[]{index-1,index+1}){
+     if(to<0||to>=cells.size())continue;
+     options.add(ActionSheet.Option.of(to<index?"Move left":"Move right",()->{
+      Collections.swap(cells,index,to);
+      var edit=order.edit().clear();
+      for(int i=0;i<cells.size();i++)edit.putInt(cells.get(i),i);
+      edit.apply();
+      if(list!=null)((BaseAdapter)list.getAdapter()).notifyDataSetChanged();
+     }));
+    }
+    if(options.isEmpty())return false;
+    p.showSheet(new ActionSheet(p,f[1],null,options));return true;
+   });
    box.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.showDetails(f);});strip.addView(box,dp(72),dp(86));
   }
   return sc;
@@ -831,7 +850,11 @@ class Ui {
    }
    return r;
   }
-  for(String cell:line.split("\\|")){
+  var order=p.getSharedPreferences("favorites",0);
+  var cells=new ArrayList<>(Arrays.asList(line.split("\\|")));
+  cells.remove("favorites");
+  cells.sort(Comparator.comparingInt(cell->order.getInt(cell,Integer.MAX_VALUE)));
+  for(String cell:cells){
    var f=cell.split("\t",-1);
    String kind=f[0],text=f[1],action=f.length>2?f[2]:"";
    var v=label(text,17,white);View control=v;
