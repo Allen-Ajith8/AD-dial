@@ -83,7 +83,30 @@ class Directory {
     if(c.getInt(2)!=0)result.append("F").append(line);
    }
   }catch(RuntimeException ignored){}
-  if(logs)try(var c=ctx.getContentResolver().query(CallLog.Calls.CONTENT_URI.buildUpon().appendQueryParameter("limit","300").build(),new String[]{"name","number","type","date","presentation","_id",CallLog.Calls.POST_DIAL_DIGITS,CallLog.Calls.FEATURES},null,null,"date DESC")){
+  if(logs)appendLog(ctx,result,domestic,saved);
+  return result.toString();
+ }
+ static String refreshLog(Context ctx,String previous){
+  boolean domestic=CallerNames.india(ctx);
+  Map<String,String> saved=new HashMap<>();
+  StringBuilder result=new StringBuilder();
+  for(String row:previous.split("\n")){
+   if(row.startsWith("R\t"))break;
+   if(row.isEmpty())continue;
+   result.append(row).append('\n');
+   String[] f=row.split("\t",-1);
+   if(f.length>=3&&f[0].equals("C")){
+    String key=CallerNames.key(f[2],domestic);
+    if(!key.isEmpty()&&!f[1].equals(f[2]))saved.putIfAbsent(key,f[1]);
+   }
+  }
+  return appendLog(ctx,result,domestic,saved)?result.toString():null;
+ }
+ static boolean appendLog(Context ctx,StringBuilder result,boolean domestic,Map<String,String> saved){
+  var names=CallerNames.prefs(ctx);
+  long now=System.currentTimeMillis();
+  try(var c=ctx.getContentResolver().query(CallLog.Calls.CONTENT_URI.buildUpon().appendQueryParameter("limit","300").build(),new String[]{"name","number","type","date","presentation","_id",CallLog.Calls.POST_DIAL_DIGITS,CallLog.Calls.FEATURES},null,null,"date DESC, _id DESC")){
+   if(c==null)return false;
    while(c!=null&&c.moveToNext()){
     boolean allowed=c.getInt(4)==1;
     String n=allowed?Core.safe(c.getString(1)):"",name=allowed?Core.safe(c.getString(0)):"Private number";
@@ -94,7 +117,7 @@ class Directory {
     result.append("R\t").append(name.isBlank()?n:name).append("\t").append(n).append("\t").append(c.getInt(2)).append("\t")
       .append(badges(c.getInt(7))).append(DateUtils.getRelativeTimeSpanString(c.getLong(3),System.currentTimeMillis(),60000)).append("\t").append(c.getLong(5)).append("\n");
    }
-  }catch(RuntimeException ignored){}
-  return result.toString();
+  }catch(RuntimeException ignored){return false;}
+  return true;
  }
 }

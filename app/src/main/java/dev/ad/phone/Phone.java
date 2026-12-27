@@ -210,11 +210,52 @@ public class Phone extends Activity {
    Core.event("prefill:"+(i.getData()==null?"":i.getData().getSchemeSpecificPart()));
   }
  }
+ final Handler recentHandler=new Handler(Looper.getMainLooper());
+ boolean observingLog;
+ final Runnable refreshLog=()->{
+  if(visible!=this||!granted(READ_CALL_LOG))return;
+  if(settingsPage!=null&&settingsPage.screen.equals("History"))settingsPage.rebuild();
+  long token=Directory.generation.get();
+  String previous=data;
+  boolean contacts=granted(READ_CONTACTS);
+  if(previous.isEmpty()){reload();return;}
+  Context app=getApplicationContext();
+  Directory.worker.execute(()->{
+   if(token!=Directory.generation.get())return;
+   var snapshot=Directory.cached;
+   String base=snapshot!=null&&snapshot.key().equals(Directory.permKey(contacts,true))?snapshot.body():previous;
+   String updated=Directory.refreshLog(app,base);
+   if(updated==null)return;
+   publishDirectory(token,updated);
+   Directory.saveCache(app,contacts,true,updated,token);
+  });
+ };
+ final android.database.ContentObserver logObserver=new android.database.ContentObserver(recentHandler){
+  public void onChange(boolean self){
+   if(!recentHandler.hasCallbacks(refreshLog))recentHandler.postDelayed(refreshLog,100);
+  }
+ };
+ final Runnable retryLog=()->refreshLog.run();
+ void afterCall(){
+  recentHandler.removeCallbacks(refreshLog);
+  recentHandler.postDelayed(refreshLog,150);
+  recentHandler.removeCallbacks(retryLog);
+  recentHandler.postDelayed(retryLog,1500);
+ }
+ public void onStop(){
+  if(observingLog){getContentResolver().unregisterContentObserver(logObserver);observingLog=false;}
+  recentHandler.removeCallbacksAndMessages(null);
+  super.onStop();
+ }
  public void onResume(){super.onResume();visible=this;reload();if(settingsPage!=null&&settingsPage.isShowing())settingsPage.rebuild();}
  public void onPause(){if(videoSession!=null)videoSession.close();flash.stop();ear.stop();if(visible==this)visible=null;super.onPause();}
  void reload(){
   long token=Directory.generation.incrementAndGet();
   boolean p=granted(READ_CONTACTS),r=granted(READ_CALL_LOG);
+  if(r&&!observingLog&&visible==this)try{
+   getContentResolver().registerContentObserver(CallLog.Calls.CONTENT_URI,true,logObserver);
+   observingLog=true;
+  }catch(RuntimeException ignored){}
   String key=Directory.permKey(p,r);
   if(!key.equals(dataKey)){
    data="";
@@ -230,8 +271,8 @@ public class Phone extends Activity {
    if(token!=Directory.generation.get())return;
    if(cold)publishDirectory(token,Directory.loadCache(app,p,r));
    String s=Directory.read(app,p,r);
-   Directory.saveCache(app,p,r,s,token);
    publishDirectory(token,s);
+   Directory.saveCache(app,p,r,s,token);
   });
  }
  void publishDirectory(long token,String result){

@@ -256,6 +256,7 @@ public class Telecom extends InCallService {
   c.unregisterCallback(cb);
   refresh();
   connected.remove(c);
+  if(Phone.visible!=null)Phone.visible.afterCall();
  }
  public void onCallAudioStateChanged(CallAudioState a){
   if(a!=null)muted=a.isMuted();
