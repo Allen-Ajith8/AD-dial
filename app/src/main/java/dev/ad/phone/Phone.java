@@ -247,7 +247,11 @@ public class Phone extends Activity {
   recentHandler.removeCallbacksAndMessages(null);
   super.onStop();
  }
- public void onResume(){super.onResume();visible=this;reload();if(settingsPage!=null&&settingsPage.isShowing())settingsPage.rebuild();}
+ public void onResume(){
+  super.onResume();visible=this;reload();
+  if(granted(READ_CALL_LOG))CallAlerts.reconcile(this);
+  if(settingsPage!=null&&settingsPage.isShowing())settingsPage.rebuild();
+ }
  public void onPause(){if(videoSession!=null)videoSession.close();flash.stop();ear.stop();if(visible==this)visible=null;super.onPause();}
  void reload(){
   long token=Directory.generation.incrementAndGet();

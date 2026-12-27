@@ -155,6 +155,29 @@ public final class CallAlerts extends BroadcastReceiver {
  static void addressed(Context ctx,String number){
   if(same(number,prefs(ctx).getString("missNumber","")))clear(ctx);
  }
+ static void reconcile(Context ctx){
+  int version=revision;
+  var app=ctx.getApplicationContext();
+  missedWorker.execute(()->{
+   try{
+    var nm=app.getSystemService(NotificationManager.class);
+    for(var posted:nm.getActiveNotifications()){
+     if(posted.getId()!=MISSED)continue;
+     // Give Android time to insert a call just reported by Telecom.
+     if(System.currentTimeMillis()-posted.getPostTime()<4000)return;
+     Miss m=latest(app,prefs(app).getLong("clearedMiss",0));
+     String text=m==null?"":label(app,m);
+     app.getMainExecutor().execute(()->{
+      if(version!=revision)return;
+      if(m==null||!alertsPref(app)){nm.cancel(MISSED);return;}
+      if(posted.getNotification().number!=1||!text.equals(posted.getNotification().extras.getString(Notification.EXTRA_TITLE)))
+       showLatest(app,m,text);
+     });
+     return;
+    }
+   }catch(RuntimeException ignored){}
+  });
+ }
  static void showLatest(Context ctx,Miss m,String label){
   var store=prefs(ctx);
   if(!alertsPref(ctx)||m.date<=store.getLong("clearedMiss",0)||m.date<store.getLong("missDate",0))return;
