@@ -406,6 +406,8 @@ final class ContactDetails extends Dialog {
   String filterNumber=CallFilter.key(p,number);
   if(!filterNumber.isEmpty()&&!p.emergency(filterNumber)){
    card.addView(divider());
+   addActionRow(card,"Preferred Line",false,v->Lines.choose(p,filterNumber));
+   card.addView(divider());
    addActionRow(card,"Call Notes",false,v->NumberTools.notes(p,filterNumber));
    boolean blocked=CallFilter.list(p,"Blocklist").contains(filterNumber);
    boolean allowed=CallFilter.list(p,"Allowlist").contains(filterNumber);

@@ -443,7 +443,7 @@ public class Phone extends Activity {
      List<ActionSheet.Option> simOpts=new ArrayList<>();
      for(int i=0;i<accounts.size();i++){
       PhoneAccountHandle handle=accounts.get(i);
-      simOpts.add(ActionSheet.Option.of("SIM "+(i+1),()->call.phoneAccountSelected(handle,false)));
+      simOpts.add(ActionSheet.Option.of(Lines.label(this,handle,i),()->{if(t.primary==call)call.phoneAccountSelected(handle,false);}));
      }
      showSheet(new ActionSheet(this,"Choose line",null,simOpts));return;
    }
@@ -463,7 +463,7 @@ public class Phone extends Activity {
      finishAdd(true);message("Another call is unavailable now.");return;
     }
     CallPosters.request(this,n);
-    tm.placeCall(tel,new Bundle());
+    tm.placeCall(tel,Lines.options(this,n));
     finishAdd(false);
     Core.event("placed:"+n);render();
    }else if(t!=null)t.act(cmd);
