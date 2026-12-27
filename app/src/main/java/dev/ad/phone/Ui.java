@@ -55,7 +55,11 @@ class Ui {
  boolean active;
  Ui(Phone phone){
   p=phone;root=new LinearLayout(p);root.setOrientation(1);
-  dark=(p.getResources().getConfiguration().uiMode&48)==32;
+  dark=switch(p.getSharedPreferences("calling",0).getString("theme","System")){
+   case "Light" -> false;
+   case "Dark" -> true;
+   default -> (p.getResources().getConfiguration().uiMode&48)==32;
+  };
   root.setForceDarkAllowed(false);
  }
  void colors(boolean call){

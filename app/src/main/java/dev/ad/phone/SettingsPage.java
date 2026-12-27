@@ -264,6 +264,30 @@ final class SettingsPage extends Dialog {
    link(group("SYSTEM"),"Recording Notifications",()->p.dispatch("alerts"));
    return;
   }
+  if(screen.equals("Appearance")){
+   var choices=group("THEME");
+   String current=prefs().getString("theme","System");
+   for(String choice:List.of("System","Light","Dark"))link(choices,choice.equals(current)?choice+"  ✓":choice,()->{
+    if(choice.equals(current))return;
+    prefs().edit().putString("theme",choice).apply();dismiss();p.recreate();
+   });
+   hint("In-call controls stay dark for contrast over contact photos.");return;
+  }
+  if(screen.equals("Privacy")){
+   var permissions=group("ANDROID PERMISSIONS");
+   for(String permission:List.of("READ_CONTACTS","WRITE_CONTACTS","READ_CALL_LOG","WRITE_CALL_LOG","READ_PHONE_STATE","RECORD_AUDIO","CAMERA","BLUETOOTH_CONNECT","POST_NOTIFICATIONS")){
+    if(permissions.getChildCount()>0)permissions.addView(divider());
+    addRow(permissions,permission.replace('_',' ').toLowerCase(java.util.Locale.ROOT),p.granted("android.permission."+permission)?"Allowed":"Off",true,true,()->{
+     try{p.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+p.getPackageName())));}
+     catch(RuntimeException e){p.message("App settings unavailable");}
+    });
+   }
+   var local=group("ON THIS PHONE");
+   hint("Notes, SIM choices, filters and caller names stay in AD Phone. Contact fields use your contacts account. Microphone files are stored in Recordings/AD Phone.");
+   link(local,"Clear cached caller names",()->p.showSheet(new ActionSheet(p,"Remove remembered network names?",null,List.of(
+    ActionSheet.Option.destructive("Clear",()->{CallerNames.prefs(p).edit().clear().apply();p.reload();p.message("Caller names cleared");})))));
+   return;
+  }
   var calls=group("CALLING");
   link(calls,"History",()->navigate("History"));
   link(calls,"Mobile Network",()->system(Settings.ACTION_NETWORK_OPERATOR_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
@@ -420,6 +444,9 @@ final class SettingsPage extends Dialog {
       }))));
   body.addView(devCard, new LinearLayout.LayoutParams(-1, -2));
 
+  var personal=group("PERSONAL");
+  link(personal,"Appearance",()->navigate("Appearance"));
+  link(personal,"Privacy",()->navigate("Privacy"));
   // About
   body.addView(sectionHeader("ABOUT"));
   var aboutCard = card();
