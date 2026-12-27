@@ -24,8 +24,10 @@ public class Telecom extends InCallService {
   if(connected.containsKey(c))return;
   int status=state(c);
   long start=c.getDetails().getConnectTimeMillis();
-  if(status==Call.STATE_ACTIVE||status==Call.STATE_HOLDING||start>0)
+  if(status==Call.STATE_ACTIVE||status==Call.STATE_HOLDING||start>0){
    connected.put(c,elapsedAtConnect(System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime(),start));
+   CallAlerts.addressed(this,number(c));
+  }
  }
  static String failure(DisconnectCause cause){
   if(cause==null)return "Call failed";
@@ -246,6 +248,9 @@ public class Telecom extends InCallService {
   }
  }
  public void onCallRemoved(Call c){
+  CallAlerts.missedNow(this,c,nameOf(c));
+  if(c.getDetails().getCallDirection()==Call.Details.DIRECTION_OUTGOING&&state(c)==Call.STATE_DISCONNECTED)
+   CallAlerts.addressed(this,number(c));
   preferences.removed(c);
   recordAttempted.remove(c);
   live.remove(c);

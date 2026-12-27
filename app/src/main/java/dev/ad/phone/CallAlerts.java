@@ -122,23 +122,64 @@ public final class CallAlerts extends BroadcastReceiver {
   if(name.isBlank()||name.equals(number))return number.isBlank()?"Unknown caller":number;
   return number.isBlank()?name:name+" · "+number;
  }
- static String resolveMissed(Context ctx,int count,String raw){
-  String n=visibleNumber(raw);
-  if(count==1&&!n.isEmpty())return identity(n,contact(ctx,n),TelecomManager.PRESENTATION_ALLOWED);
-  if(count==1&&raw!=null&&raw.trim().matches("-[123]"))return "-2".equals(raw.trim())?"Private number":"Unknown caller";
-  var labels=new java.util.LinkedHashSet<String>();
-  var uri=Calls.CONTENT_URI.buildUpon().appendQueryParameter("limit",""+Math.min(count,5)).build();
-  try(var c=ctx.getContentResolver().query(uri,new String[]{Calls.NUMBER,Calls.NUMBER_PRESENTATION,Calls.CACHED_NAME},
-     Calls.TYPE+"=? AND "+Calls.NEW+"=1",new String[]{""+Calls.MISSED_TYPE},Calls.DATE+" DESC, "+Calls._ID+" DESC")){
-   while(c!=null&&labels.size()<3&&c.moveToNext()){
-    int presentation=c.getInt(1);
-    String number=presentation==TelecomManager.PRESENTATION_ALLOWED?visibleNumber(c.getString(0)):"";
-    String name=contact(ctx,number);
-    if(!number.isBlank()&&name.isBlank())name=Core.safe(c.getString(2));
-    labels.add(identity(number,name,presentation));
+ record Miss(long date,long id,String number,int presentation,String cached){}
+ static boolean pending(boolean fresh,boolean read,long date,long cleared,boolean addressed){
+  return fresh&&!read&&date>cleared&&!addressed;
+ }
+ static boolean same(String a,String b){
+  return !a.isBlank()&&!b.isBlank()&&android.telephony.PhoneNumberUtils.compare(a,b);
+ }
+ // Only inspect the latest miss. Filtering out read rows in SQL can revive an older one.
+ static Miss latest(Context ctx,long cleared){
+  var uri=Calls.CONTENT_URI.buildUpon().appendQueryParameter("limit","1").build();
+  try(var c=ctx.getContentResolver().query(uri,new String[]{Calls.DATE,Calls._ID,Calls.NUMBER,
+    Calls.NUMBER_PRESENTATION,Calls.CACHED_NAME,Calls.NEW,Calls.IS_READ},
+    Calls.TYPE+"=?",new String[]{""+Calls.MISSED_TYPE},Calls.DATE+" DESC, "+Calls._ID+" DESC")){
+   if(c==null||!c.moveToFirst())return null;
+   int presentation=c.getInt(3);
+   String number=presentation==TelecomManager.PRESENTATION_ALLOWED?visibleNumber(c.getString(2)):"";
+   long date=c.getLong(0);
+   if(!pending(c.getInt(5)==1,c.getInt(6)!=0,date,cleared,false))return null;
+   if(!number.isBlank())try(var later=ctx.getContentResolver().query(Calls.CONTENT_URI,new String[]{Calls.NUMBER},
+     "date>? AND presentation=? AND type IN (?,?)",new String[]{""+date,""+TelecomManager.PRESENTATION_ALLOWED,
+     ""+Calls.INCOMING_TYPE,""+Calls.OUTGOING_TYPE},null)){
+    while(later!=null&&later.moveToNext())if(same(number,visibleNumber(later.getString(0))))return null;
    }
+   return new Miss(date,c.getLong(1),number,presentation,number.isBlank()?"":Core.safe(c.getString(4)));
+  }
+ }
+ static String label(Context ctx,Miss m){
+  String name=contact(ctx,m.number);
+  return identity(m.number,name.isBlank()?m.cached:name,m.presentation);
+ }
+ static void addressed(Context ctx,String number){
+  if(same(number,prefs(ctx).getString("missNumber","")))clear(ctx);
+ }
+ static void showLatest(Context ctx,Miss m,String label){
+  var store=prefs(ctx);
+  if(!alertsPref(ctx)||m.date<=store.getLong("clearedMiss",0)||m.date<store.getLong("missDate",0))return;
+  boolean newer=m.date>store.getLong("missDate",0);
+  store.edit().putLong("missDate",m.date).putString("missNumber",m.number).apply();
+  try{
+   var nm=ctx.getSystemService(NotificationManager.class);
+   if(newer)nm.cancel(MISSED);
+   nm.notify(MISSED,missed(ctx,1,label));
   }catch(RuntimeException ignored){}
-  return labels.isEmpty()?"Unknown caller":String.join("\n",labels);
+ }
+ static void missedNow(Context ctx,android.telecom.Call c,String name){
+  var d=c.getDetails();
+  if(d.getCallDirection()!=android.telecom.Call.Details.DIRECTION_INCOMING||d.getDisconnectCause()==null||
+    d.getDisconnectCause().getCode()!=android.telecom.DisconnectCause.MISSED||!alertsPref(ctx))return;
+  String n=visibleNumber(Telecom.number(c));
+  long date=d.getCreationTimeMillis();
+  Miss m=new Miss(date>0?date:System.currentTimeMillis(),0,n,d.getHandlePresentation(),n.isBlank()?"":name);
+  int version=++revision;
+  var app=ctx.getApplicationContext();
+  showLatest(app,m,identity(n,m.cached,m.presentation));
+  missedWorker.execute(()->{
+   String resolved=label(app,m);
+   app.getMainExecutor().execute(()->{if(version==revision)showLatest(app,m,resolved);});
+  });
  }
  static Notification missed(Context ctx,int count,String number){
   Intent view=new Intent(ctx,Phone.class).setAction(VIEW_MISSED)
@@ -151,10 +192,11 @@ public final class CallAlerts extends BroadcastReceiver {
    .setCategory(Notification.CATEGORY_MISSED_CALL).setVisibility(Notification.VISIBILITY_PRIVATE)
    .setContentTitle(callers.split("\n",2)[0]).setContentText(title)
    .setStyle(new Notification.BigTextStyle().setBigContentTitle(title).bigText(callers))
-   .setNumber(count).setAutoCancel(true).setContentIntent(open).setDeleteIntent(clear).build();
+   .setOnlyAlertOnce(true).setNumber(count).setAutoCancel(true).setContentIntent(open).setDeleteIntent(clear).build();
  }
  static void clear(Context ctx){
   revision++;
+  prefs(ctx).edit().putLong("clearedMiss",System.currentTimeMillis()).remove("missNumber").apply();
   ctx.getSystemService(NotificationManager.class).cancel(MISSED);
   try{ctx.getSystemService(TelecomManager.class).cancelMissedCallsNotification();}
   catch(SecurityException ignored){}
@@ -164,23 +206,34 @@ public final class CallAlerts extends BroadcastReceiver {
   int count=intent.getIntExtra(TelecomManager.EXTRA_NOTIFICATION_COUNT,1);
   int version=++revision;
   var nm=ctx.getSystemService(NotificationManager.class);
-  if(count<=0||!alertsPref(ctx)){nm.cancel(MISSED);return;}
+  if(count<=0||!alertsPref(ctx)){
+   long through=Math.max(prefs(ctx).getLong("missDate",0),prefs(ctx).getLong("clearedMiss",0));
+   prefs(ctx).edit().putLong("clearedMiss",through).remove("missNumber").apply();
+   nm.cancel(MISSED);return;
+  }
   channels(nm);
   String raw=intent.getStringExtra(TelecomManager.EXTRA_NOTIFICATION_PHONE_NUMBER);
   var app=ctx.getApplicationContext();
   var pending=goAsync();
   var main=new android.os.Handler(android.os.Looper.getMainLooper());
   var done=new java.util.concurrent.atomic.AtomicBoolean();
-  java.util.function.Consumer<String> publish=label->{
-   if(!done.compareAndSet(false,true))return;
-   try{
-    if(version==revision&&alertsPref(app))nm.notify(MISSED,missed(app,count,label));
-   }catch(RuntimeException ignored){}finally{pending.finish();}
-  };
-  main.postDelayed(()->publish.accept(count==1?visibleNumber(raw):""),3500);
+  Runnable finish=()->{if(done.compareAndSet(false,true))pending.finish();};
+  main.postDelayed(finish,4000);
   missedWorker.execute(()->{
-   String result=resolveMissed(app,count,raw);
-   main.post(()->publish.accept(result));
+   try{
+    Miss m=latest(app,prefs(app).getLong("clearedMiss",0));
+    if(m!=null){
+     String text=label(app,m);
+     main.post(()->{if(!done.get()&&version==revision)showLatest(app,m,text);});
+    }
+   }catch(RuntimeException e){
+    String n=visibleNumber(raw);
+    if(count==1&&!n.isEmpty()){
+     Miss fallback=new Miss(System.currentTimeMillis(),0,n,TelecomManager.PRESENTATION_ALLOWED,"");
+     String text=label(app,fallback);
+     main.post(()->{if(!done.get()&&version==revision)showLatest(app,fallback,text);});
+    }
+   }finally{main.post(finish);}
   });
  }
 }

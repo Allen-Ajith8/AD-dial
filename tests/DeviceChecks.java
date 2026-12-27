@@ -163,7 +163,11 @@ public class DeviceChecks extends Phone {
   String saved=CallAlerts.identity("5550100","Alex",android.telecom.TelecomManager.PRESENTATION_ALLOWED);
   check(saved.equals("Alex · 5550100")&&CallAlerts.visibleNumber("tel:5550100").equals("5550100"),"missed caller name");
   check(CallAlerts.identity("5550100","Alex",android.telecom.TelecomManager.PRESENTATION_RESTRICTED).equals("Private number"),"restricted missed call");
-  check(CallAlerts.resolveMissed(this,1,"5550100").equals("5550100"),"no contacts permission fallback");
+  check(CallAlerts.label(this,new CallAlerts.Miss(1,1,"5550100",1,"")).equals("5550100"),"no contacts permission fallback");
+  check(CallAlerts.pending(true,false,20,10,false)&&!CallAlerts.pending(true,false,10,20,false)
+   &&!CallAlerts.pending(true,true,20,10,false)&&!CallAlerts.pending(false,false,20,10,false)
+   &&!CallAlerts.pending(true,false,20,10,true),"only fresh unaddressed missed calls");
+  Log.i(TAG,"PASS latest missed call excludes old, dismissed, read and returned calls");
   var grouped=CallAlerts.missed(this,2,saved+"\n5550199");
   check(saved.contentEquals(grouped.extras.getCharSequence("android.title"))&&grouped.extras.getCharSequence("android.bigText").toString().contains("5550199"),"multiple missed callers");
   Log.i(TAG,"PASS missed caller names, grouping, privacy and permission fallback");
