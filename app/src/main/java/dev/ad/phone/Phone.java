@@ -476,4 +476,18 @@ public class Phone extends Activity {
    }else if(t!=null)t.act(cmd);
   }catch(RuntimeException ex){message("Action unavailable. Check phone permissions and SIM status.");}
  }
+ @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+  int code=event.getKeyCode();
+  if(event.getAction()==android.view.KeyEvent.ACTION_DOWN&&
+     (code==android.view.KeyEvent.KEYCODE_VOLUME_UP||
+      code==android.view.KeyEvent.KEYCODE_VOLUME_DOWN||
+      code==android.view.KeyEvent.KEYCODE_VOLUME_MUTE)){
+   Telecom t=Telecom.instance;
+   if(t!=null&&t.primary!=null&&Telecom.state(t.primary)==Call.STATE_RINGING&&t.silenced!=t.primary){
+    t.onSilenceRinger();
+    return true;
+   }
+  }
+  return super.dispatchKeyEvent(event);
+ }
 }

@@ -14,6 +14,7 @@ public class Telecom extends InCallService {
  final CallPreferences preferences=new CallPreferences(this);
  final Set<Call> recordAttempted=Collections.newSetFromMap(new IdentityHashMap<>());
  final CallFilter filter=new CallFilter(this);
+ final CallRinger ringer=new CallRinger(this);
  Call primary;
  final Map<Call,Long> connected=new IdentityHashMap<>();
  static long elapsedAtConnect(long wallNow,long elapsedNow,long connectedAt){
@@ -109,21 +110,22 @@ public class Telecom extends InCallService {
  public void onSilenceRinger(){
   if(primary==null||state(primary)!=Call.STATE_RINGING)return;
   silenced=primary;
+  ringer.stop();
   getSystemService(NotificationManager.class).cancel(CallAlerts.RINGING);
   refresh();
  }
- String incomingChannel(){
+ boolean shouldRing(){
+  if(primary==null||state(primary)!=Call.STATE_RINGING)return false;
   var extras=primary.getDetails().getExtras();
-  if(primary==silenced||foregroundLine()!=null||held()!=null||
-    (extras!=null&&extras.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED)))return "incoming";
-  if(ringChannel==null){
-   try{ringChannel=RingSettings.channel(this,RingSettings.resolve(this,RingSettings.numberKey(this,number(primary))));}
-   catch(RuntimeException e){
-    try{ringChannel=RingSettings.channel(this,android.provider.Settings.System.DEFAULT_RINGTONE_URI);}
-    catch(RuntimeException unavailable){return "incoming";}
-   }
-  }
-  return ringChannel;
+  return primary!=silenced&&foregroundLine()==null&&held()==null&&
+    (extras==null||!extras.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED));
+ }
+ Uri ringtoneUri(){
+  try{return RingSettings.resolve(this,RingSettings.numberKey(this,number(primary)));}
+  catch(RuntimeException e){return android.provider.Settings.System.DEFAULT_RINGTONE_URI;}
+ }
+ String incomingChannel(){
+  return "incoming";
  }
  long id;
  CallEndpoint activeEndpoint;
@@ -327,7 +329,8 @@ public class Telecom extends InCallService {
    }
   }catch(RuntimeException ignored){}
  }
- public void onDestroy(){
+ @Override public void onDestroy(){
+  ringer.stop();
   handler.removeCallbacksAndMessages(null);
   changing=null;
   dtmfCall=null;
@@ -423,6 +426,7 @@ public class Telecom extends InCallService {
   int i=Integer.parseInt(Core.run(2,live.stream().map(c->c.getParent()==null&&!filter.checking(c)?""+state(c):"7").collect(Collectors.joining(","))));
   Call next=i<0?null:live.get(i);
   if(next!=primary){
+   ringer.stop();
    fallbackShown=null;
    nm.cancel(CallAlerts.RINGING);
    ringChannel=null;silenced=null;
@@ -434,11 +438,14 @@ public class Telecom extends InCallService {
   checkWaiting();
   updateProximity();
   if(primary==null){
+   ringer.stop();
    nm.cancel(CallAlerts.RINGING);
    nm.cancel(CallAlerts.ACTIVE);
    if(previous!=null&&instance==this&&(connected.containsKey(previous)||previous.getDetails().getCallDirection()==Call.Details.DIRECTION_OUTGOING))showEnd(previous,nm);
   }else{
    boolean ring=state(primary)==Call.STATE_RINGING;
+   if(ring&&shouldRing())ringer.start(primary,ringtoneUri());
+   else ringer.stop();
    lookupCaller(primary);
    String channel=ring?incomingChannel():"ongoing";
    nm.cancel(ring?CallAlerts.ACTIVE:CallAlerts.RINGING);
