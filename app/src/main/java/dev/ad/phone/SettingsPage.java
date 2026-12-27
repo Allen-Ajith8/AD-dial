@@ -224,7 +224,9 @@ final class SettingsPage extends Dialog {
    hint("Adding a number moves it out of the other list.");
    return;
   }
+  if(screen.equals("Recordings")){Recordings.load(this);return;}
   if(screen.equals("Call Recording")){
+   link(group("LIBRARY"),"Recordings",()->navigate("Recordings"));
    var rec=group("MICROPHONE");
    boolean auto=prefs().getBoolean("autoRecord",false);
    addRow(rec,"Auto-record calls",auto?"On":"Off",true,true,()->{
@@ -705,7 +707,7 @@ final class SettingsPage extends Dialog {
   if (closing) return;
   if(!screen.equals("Settings")){
    Motion.txSpring(page).snap(0);Motion.alphaSpring(page).snap(1);
-   navigate(screen.equals("Blocklist")||screen.equals("Allowlist")?"Block & Filter":"Settings");return;
+   navigate(screen.equals("Recordings")?"Call Recording":screen.equals("Blocklist")||screen.equals("Allowlist")?"Block & Filter":"Settings");return;
   }
   closing = true;
   Motion.popOutRight(page, page.getWidth() > 0 ? page.getWidth() : u.dp(360), super::dismiss);
