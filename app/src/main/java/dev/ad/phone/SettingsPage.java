@@ -295,6 +295,10 @@ final class SettingsPage extends Dialog {
      catch(RuntimeException e){p.message("App settings unavailable");}
     });
    }
+   var files=group("SETTINGS BACKUP");
+   link(files,"Export preferences",()->PreferencesFile.pick(p,true));
+   link(files,"Restore preferences",()->PreferencesFile.pick(p,false));
+   hint("Includes appearance, edge lighting, vibrations, post-call shortcuts and speaker preference. Excludes private data, call filters, auto-answer and recording.");
    var local=group("ON THIS PHONE");
    hint("Notes, SIM choices, filters and caller names stay in AD Phone. Contact fields use your contacts account. Microphone files are stored in Recordings/AD Phone.");
    link(local,"Clear cached caller names",()->p.showSheet(new ActionSheet(p,"Remove remembered network names?",null,List.of(

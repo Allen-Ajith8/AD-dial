@@ -375,6 +375,14 @@ public class DeviceChecks extends Phone {
  void settingsFeatures(){
   ui.show(Core.run(1,"idle\t\tdnfrp\n"));
   var prefs=CallFilter.prefs(this);prefs.edit().clear().commit();
+  try{
+   var json=PreferencesFile.export(this);
+   check(!json.has("autoRecord")&&!json.has("autoAnswer"),"no sensitive flags exported");
+   PreferencesFile.validate(this,json).apply();
+   try{PreferencesFile.validate(this,json.put("edgeColor",-1));throw new AssertionError("invalid backup");}
+   catch(org.json.JSONException expected){}
+   Log.i(TAG,"PASS settings backup round trip, privacy exclusions and invalid color");
+  }catch(org.json.JSONException e){throw new AssertionError(e);}
   var s=new SettingsPage(this);
   s.show();
   for(String title:List.of("Operator Settings","Speed Dial","Answer & End Calls","Call Recording","Block & Filter","Blocklist","Allowlist","Blocked History","Prefixes","Appearance","History","Privacy","Recordings","Settings")){

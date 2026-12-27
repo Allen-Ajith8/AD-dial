@@ -180,6 +180,8 @@ public class Phone extends Activity {
  }
  protected void onActivityResult(int req,int result,Intent data){
   super.onActivityResult(req,result,data);
+  if((req==PreferencesFile.WRITE||req==PreferencesFile.READ)&&result==RESULT_OK&&data!=null)
+   PreferencesFile.result(this,data.getData(),req==PreferencesFile.WRITE);
   if(req==RingSettings.FILE||req==RingSettings.PICK)rings.result(req,result,data);
   if(req==42&&result==RESULT_OK&&data!=null&&data.getData()!=null)editor.picked(data.getData());
  }
