@@ -7,8 +7,8 @@ import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.provider.ContactsContract;
 import android.provider.ContactsContract.*;
+import android.provider.ContactsContract.CommonDataKinds.*;
 import android.provider.ContactsContract.CommonDataKinds.Phone;
-import android.provider.ContactsContract.CommonDataKinds.StructuredName;
 import android.telephony.PhoneNumberUtils;
 import android.text.InputType;
 import android.view.*;
@@ -19,6 +19,56 @@ import static android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_IT
 final class ContactEdit extends Dialog {
  record Field(long id,long raw,String value,long version,boolean readOnly,String mime){}
  record Entry(Field name,Field phone){}
+ record Extra(String label,String mime,int type){}
+ static final List<Extra> extras=List.of(
+  new Extra("Additional phone",CONTENT_ITEM_TYPE,Phone.TYPE_OTHER),
+  new Extra("Email",Email.CONTENT_ITEM_TYPE,Email.TYPE_OTHER),
+  new Extra("Company",Organization.CONTENT_ITEM_TYPE,Organization.TYPE_WORK),
+  new Extra("Address",StructuredPostal.CONTENT_ITEM_TYPE,StructuredPostal.TYPE_HOME),
+  new Extra("Birthday (YYYY-MM-DD)",Event.CONTENT_ITEM_TYPE,Event.TYPE_BIRTHDAY),
+  new Extra("Contact notes",Note.CONTENT_ITEM_TYPE,-1));
+ record Input(Extra kind,Field old,EditText box){}
+ final List<Input> inputs=new ArrayList<>();
+ static List<Field> extraRows(Context ctx,Field selected){
+  var result=new ArrayList<Field>();
+  try(var c=ctx.getContentResolver().query(Data.CONTENT_URI,
+   new String[]{Data._ID,Data.MIMETYPE,Data.DATA1,Data.DATA2,Data.DATA_VERSION},
+   Data.RAW_CONTACT_ID+"=? AND "+Data.MIMETYPE+" IN (?,?,?,?,?,?)",
+   new String[]{""+selected.raw(),CONTENT_ITEM_TYPE,Email.CONTENT_ITEM_TYPE,Organization.CONTENT_ITEM_TYPE,
+    StructuredPostal.CONTENT_ITEM_TYPE,Event.CONTENT_ITEM_TYPE,Note.CONTENT_ITEM_TYPE},Data._ID+" ASC")){
+   if(c==null)throw new IllegalStateException();
+   while(c.moveToNext()){
+    String mime=c.getString(1);
+    if(c.getLong(0)==selected.id()||Event.CONTENT_ITEM_TYPE.equals(mime)&&c.getInt(3)!=Event.TYPE_BIRTHDAY)continue;
+    result.add(new Field(c.getLong(0),selected.raw(),Objects.toString(c.getString(2),""),c.getLong(4),false,mime));
+   }
+  }
+  return result;
+ }
+ void moreFields(LinearLayout body,List<Field> rows){
+  for(var kind:extras){
+   boolean present=false;
+   for(Field row:rows)if(kind.mime().equals(row.mime())){
+    addField(body,kind,row);present=true;
+   }
+   if(!present||kind.mime().equals(CONTENT_ITEM_TYPE)||kind.mime().equals(Email.CONTENT_ITEM_TYPE))addField(body,kind,null);
+  }
+ }
+ void addField(LinearLayout body,Extra kind,Field old){
+  int type=kind.mime().equals(CONTENT_ITEM_TYPE)?InputType.TYPE_CLASS_PHONE:InputType.TYPE_CLASS_TEXT;
+  if(kind.mime().equals(Email.CONTENT_ITEM_TYPE))type|=InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+  var box=field(body,kind.label(),type);
+  if(old!=null)box.setText(old.value());
+  inputs.add(new Input(kind,old,box));
+ }
+ static ContentProviderOperation extraChange(Entry entry,Extra kind,Field old,String value){
+  if(old!=null)return update(old,value);
+  var op=ContentProviderOperation.newInsert(Data.CONTENT_URI).withValue(Data.MIMETYPE,kind.mime()).withValue(Data.DATA1,value);
+  if(entry==null)op.withValueBackReference(Data.RAW_CONTACT_ID,0);
+  else op.withValue(Data.RAW_CONTACT_ID,entry.phone().raw());
+  if(kind.type()>=0)op.withValue(Data.DATA2,kind.type());
+  return op.build();
+ }
  final dev.ad.phone.Phone p;
  final Ui u;
  final ScrollView scroll;
@@ -56,6 +106,7 @@ final class ContactEdit extends Dialog {
   name=field(body,"Full name",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
   number=field(body,"Phone number",InputType.TYPE_CLASS_PHONE);
   name.setText(title.equals(digits)?"":title);number.setText(digits);
+  if(key.isEmpty())moreFields(body,List.of());
   scroll.addView(body);
   scroll.setAlpha(0f);
   setContentView(scroll);
@@ -65,9 +116,11 @@ final class ContactEdit extends Dialog {
    Posters.worker.execute(()->{
     try{
      Entry found=load(p,key,digits,phoneRow);
+     var rows=extraRows(p,found.phone());
      p.runOnUiThread(()->{
       if(!isShowing())return;
       entry=found;
+      moreFields(body,rows);
       if(found.name()!=null)name.setText(found.name().value());
       number.setText(found.phone().value());
       enabled(true);
@@ -200,10 +253,31 @@ final class ContactEdit extends Dialog {
   if(!p.granted(android.Manifest.permission.WRITE_CONTACTS)){
    p.requestPermissions(new String[]{android.Manifest.permission.WRITE_CONTACTS},71);return;
   }
+  var additional=new ArrayList<ContentProviderOperation>();
+  for(var input:inputs){
+   var box=input.box();var old=input.old();var kind=input.kind();
+   String text=box.getText().toString();
+   if(old!=null&&old.value().equals(text))continue;
+   String value=text.trim();
+   if(value.isEmpty()){
+    if(old==null)continue;
+    box.setError("Keep a value for existing fields");return;
+   }
+   if(kind.mime().equals(Event.CONTENT_ITEM_TYPE))try{java.time.LocalDate.parse(value);}
+    catch(java.time.DateTimeException e){box.setError("Use YYYY-MM-DD");return;}
+   if(kind.mime().equals(Email.CONTENT_ITEM_TYPE)&&!android.util.Patterns.EMAIL_ADDRESS.matcher(value).matches()){
+    box.setError("Enter a valid email");return;
+   }
+   if(kind.mime().equals(CONTENT_ITEM_TYPE)&&PhoneNumberUtils.normalizeNumber(value).isEmpty()){
+    box.setError("Enter a phone number");return;
+   }
+   additional.add(extraChange(entry,kind,old,value));
+  }
   saving=true;enabled(false);setCancelable(false);
   Posters.worker.execute(()->{
    try{
     var ops=changes(entry,full,digits);
+    ops.addAll(additional);
     if(!ops.isEmpty())p.getContentResolver().applyBatch(ContactsContract.AUTHORITY,ops);
     CallPosters.clear();
     String id=lookup.isEmpty()?Posters.lookup(p,digits):lookup;

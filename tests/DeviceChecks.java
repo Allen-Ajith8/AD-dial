@@ -40,6 +40,10 @@ public class DeviceChecks extends Phone {
    try{ContactEdit.select(List.of(name),rows,"5550199");throw new AssertionError("unsafe edit");}
    catch(IllegalStateException expected){}
   }
+  for(var extra:ContactEdit.extras){
+   check(ContactEdit.extraChange(null,extra,null,"value").isInsert(),"new contact detail");
+   check(ContactEdit.extraChange(entry,extra,null,"value").isInsert(),"additional detail");
+  }
   check(ContactEdit.changes(null,"Sam","5550188").size()==3,"explicit new contact");
   Log.i(TAG,"PASS selected phone, version guard, read-only, missing, ambiguous and new contact");
  }
