@@ -118,6 +118,7 @@ impl Model {
             "search" => self.query = arg.to_lowercase(),
             "filter" => self.filter = arg.parse::<usize>().unwrap_or(1).min(2),
             "tones" => self.tones = !self.tones,
+            "showtones" => self.tones = true,
             "idle" => self.tones = false,
             "dial" => {
                 if self.digits.is_empty() {

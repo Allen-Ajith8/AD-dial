@@ -33,8 +33,16 @@ public class Telecom extends InCallService {
   if(screen!=null&&screen.ui.active&&!screen.isFinishing()&&!screen.isDestroyed()){
    screen.callEnded(duration);
   }else try{
-   nm.notify(CallAlerts.ENDED,CallAlerts.ended(this,duration));
+   if(CallAlerts.alertsPref(this))nm.notify(CallAlerts.ENDED,CallAlerts.ended(this,duration));
   }catch(SecurityException|IllegalArgumentException ignored){}
+ }
+ @Override public void onBringToForeground(boolean showDialpad){
+  if(primary==null)return;
+  Core.event(showDialpad?"showtones":"idle");
+  if(Phone.visible!=null){
+   Phone.visible.finishAdd(false);
+   Phone.visible.render();
+  }else try{startActivity(open());}catch(RuntimeException ignored){}
  }
  Call silenced;
  String ringChannel;
@@ -233,7 +241,7 @@ public class Telecom extends InCallService {
   refresh();
  }
  List<AudioOutputs.Output> outputs(){
-  return AudioOutputs.list(endpoints,activeEndpoint!=null?activeEndpoint:getCurrentCallEndpoint(),getCallAudioState());
+  return AudioOutputs.list(endpoints,activeEndpoint!=null?activeEndpoint:getCurrentCallEndpoint(),getCallAudioState(),CallAlerts.btPref(this));
  }
  void route(long expectedId,AudioOutputs.Output out){
   if(instance!=this||primary==null||id!=expectedId||state(primary)==Call.STATE_RINGING)return;
@@ -426,7 +434,7 @@ public class Telecom extends InCallService {
     }catch(RuntimeException ignored){}
    }
    if(ring&&fallbackShown!=primary&&needsCallScreen(posted,nm.areNotificationsEnabled(),
-      settings==null?NotificationManager.IMPORTANCE_NONE:settings.getImportance(),locked,full)){
+      settings==null?NotificationManager.IMPORTANCE_NONE:settings.getImportance(),locked&&CallAlerts.fullPref(this),full)){
     fallbackShown=primary;
     if(Phone.visible==null)try{startActivity(open());}
     catch(RuntimeException e){android.util.Log.w("ADPhone","Incoming screen launch unavailable");}

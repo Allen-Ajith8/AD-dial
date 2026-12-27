@@ -172,10 +172,11 @@ public class Phone extends Activity {
    var in=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
    v.setPadding(ui.dp(16)+in.left,in.top+ui.dp(6),in.right+ui.dp(16),in.bottom);return w;
   });
-  receive(getIntent());
+  if(b==null)receive(getIntent());
+  else openedCallId=b.getLong("openedCallId");
  }
  protected void onSaveInstanceState(Bundle state){
-  super.onSaveInstanceState(state);editor.saveState(state);state.putString("ringTarget",rings.target);
+  super.onSaveInstanceState(state);state.putLong("openedCallId",openedCallId);editor.saveState(state);state.putString("ringTarget",rings.target);
  }
  protected void onActivityResult(int req,int result,Intent data){
   super.onActivityResult(req,result,data);

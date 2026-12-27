@@ -110,7 +110,7 @@ public final class CallAlerts extends BroadcastReceiver {
   if(!TelecomManager.ACTION_SHOW_MISSED_CALLS_NOTIFICATION.equals(intent.getAction()))return;
   int count=intent.getIntExtra(TelecomManager.EXTRA_NOTIFICATION_COUNT,1);
   var nm=ctx.getSystemService(NotificationManager.class);
-  if(count<=0){nm.cancel(MISSED);return;}
+  if(count<=0||!alertsPref(ctx)){nm.cancel(MISSED);return;}
   channels(nm);
   try{nm.notify(MISSED,missed(ctx,count,intent.getStringExtra(TelecomManager.EXTRA_NOTIFICATION_PHONE_NUMBER)));}
   catch(SecurityException ignored){}

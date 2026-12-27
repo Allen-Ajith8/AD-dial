@@ -293,7 +293,7 @@ final class SettingsPage extends Dialog {
   var alertsCard = card();
   boolean alertsSysOn = CallAlerts.enabled(nm);
   boolean alertsOn = alertsSysOn && CallAlerts.alertsPref(p);
-  addRow(alertsCard, "Call Notifications", alertsOn ? "On" : "Off", true, false, anchor ->
+  addRow(alertsCard, "Missed & Ended Calls", alertsOn ? "On" : "Off", true, false, anchor ->
     showPopup(anchor, List.of(
       new PopItem("On", alertsOn, () -> {
        CallAlerts.prefs(p).edit().putBoolean("alerts_on", true).apply();

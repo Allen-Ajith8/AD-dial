@@ -42,7 +42,9 @@ final class AudioOutputs {
    default -> CallAudioState.ROUTE_STREAMING;
   };
  }
- static Output output(CallEndpoint ep,int route,BluetoothDevice bt,boolean active){
+ static Output output(CallEndpoint ep,int route,BluetoothDevice bt,boolean active,boolean identify){
+  if(!identify&&route==CallAudioState.ROUTE_BLUETOOTH)
+   return new Output("Bluetooth",Kind.BLUETOOTH,active,ep,route,bt);
   String name=ep==null?deviceName(bt):ep.getEndpointName().toString().trim();
   Kind kind=switch(route){
    case CallAudioState.ROUTE_EARPIECE -> Kind.EAR;
@@ -54,27 +56,30 @@ final class AudioOutputs {
   return new Output(name.isBlank()?kind.label:name,kind,active,ep,route,bt);
  }
  static List<Output> list(List<CallEndpoint> available,CallEndpoint current,CallAudioState state){
+  return list(available,current,state,true);
+ }
+ static List<Output> list(List<CallEndpoint> available,CallEndpoint current,CallAudioState state,boolean identify){
   List<Output> outputs=new ArrayList<>();
   int route=state==null?0:state.getRoute();
   BluetoothDevice activeBt=state==null?null:state.getActiveBluetoothDevice();
   if(available.isEmpty()&&current!=null&&state==null){
-   outputs.add(output(current,legacy(current.getEndpointType()),null,true));
+   outputs.add(output(current,legacy(current.getEndpointType()),null,true,identify));
   }else if(!available.isEmpty()){
    boolean known=current!=null&&available.stream().anyMatch(e->e.getIdentifier().equals(current.getIdentifier()));
    for(var ep:available){
     int r=legacy(ep.getEndpointType());
     boolean active=known?ep.getIdentifier().equals(current.getIdentifier()):r==route;
     if(!known&&active&&r==CallAudioState.ROUTE_BLUETOOTH&&available.stream().filter(e->legacy(e.getEndpointType())==r).count()>1)
-     active=!deviceName(activeBt).isEmpty()&&deviceName(activeBt).contentEquals(ep.getEndpointName());
-    outputs.add(output(ep,r,active&&r==CallAudioState.ROUTE_BLUETOOTH?activeBt:null,active));
+     active=identify&&!deviceName(activeBt).isEmpty()&&deviceName(activeBt).contentEquals(ep.getEndpointName());
+    outputs.add(output(ep,r,active&&r==CallAudioState.ROUTE_BLUETOOTH?activeBt:null,active,identify));
    }
   }else if(state!=null){
    var devices=state.getSupportedBluetoothDevices();
    for(int r:new int[]{CallAudioState.ROUTE_EARPIECE,CallAudioState.ROUTE_WIRED_HEADSET,CallAudioState.ROUTE_SPEAKER,CallAudioState.ROUTE_BLUETOOTH,CallAudioState.ROUTE_STREAMING}){
     if((state.getSupportedRouteMask()&r)==0)continue;
     if(r==CallAudioState.ROUTE_BLUETOOTH&&devices!=null&&!devices.isEmpty()){
-     for(var d:devices)outputs.add(output(null,r,d,route==r&&(devices.size()==1||d.equals(activeBt))));
-    }else outputs.add(output(null,r,null,route==r));
+     for(var d:devices)outputs.add(output(null,r,d,route==r&&(devices.size()==1||d.equals(activeBt)),identify));
+    }else outputs.add(output(null,r,null,route==r,identify));
    }
   }
   return outputs;
