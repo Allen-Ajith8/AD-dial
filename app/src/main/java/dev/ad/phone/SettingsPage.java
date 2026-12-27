@@ -199,29 +199,46 @@ final class SettingsPage extends Dialog {
     link(rules,"Allow Contacts Access",()->p.dispatch("perm:p"));
    hint("Unsaved numbers are checked against Contacts. Calls pass through if lookup fails. These rules apply to calls only.");
    var lists=group("AD PHONE");
-   for(String type:List.of("Blocklist","Allowlist")){
+   for(String type:List.of("Blocklist","Allowlist","Prefixes")){
     if(lists.getChildCount()>0)lists.addView(divider());
     addRow(lists,type,""+CallFilter.list(p,type).size(),true,true,()->navigate(type));
    }
+   link(lists,"Blocked History",()->navigate("Blocked History"));
    hint("Allowed numbers bypass AD Phone filters. Android’s own blocked numbers are separate.");
    link(group("SYSTEM"),"Blocked Numbers",()->system("android.telecom.action.MANAGE_BLOCKED_NUMBERS"));
    return;
   }
-  if(screen.equals("Blocklist")||screen.equals("Allowlist")){
+  if(screen.equals("Blocked History")){
+   var events=new java.util.TreeSet<>(CallFilter.list(p,"blocked_history"));
+   if(events.isEmpty())hint("No calls filtered by AD Phone yet.");
+   else{
+    link(group("ON THIS PHONE"),"Clear History",()->p.showSheet(new ActionSheet(p,"Clear blocked call history?",null,List.of(
+      ActionSheet.Option.destructive("Clear",()->{prefs().edit().remove("blocked_history").apply();rebuild();})))));
+    for(String event:events.descendingSet()){
+     int i=event.indexOf(' ');
+     if(i<=0)continue;
+     String number=event.substring(i+1);
+     hint((number.isBlank()?"Private number":number)+" · "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(Long.parseLong(event.substring(0,i)))));
+    }
+   }
+   return;
+  }
+  if(screen.equals("Blocklist")||screen.equals("Allowlist")||screen.equals("Prefixes")||screen.equals("Blocked History")){
    String type=screen;
    var numbers=group("PHONE NUMBERS");
-   link(numbers,"Add Number",()->{
+   link(numbers,type.equals("Prefixes")?"Add Prefix":"Add Number",()->{
     var field=new android.widget.EditText(p);field.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
     field.setTextColor(u.white);field.setGravity(Gravity.CENTER);field.setHint("Phone number");field.setHintTextColor(u.grey);
     p.showSheet(new ActionSheet(p,"Add to "+type,field,List.of(ActionSheet.Option.of("Add",()->{
-     String key=CallFilter.key(p,field.getText().toString());
+     String raw=field.getText().toString().trim();
+     String key=type.equals("Prefixes")?(raw.matches("[+]?[0-9]{1,15}")?raw:""):CallFilter.key(p,raw);
      if(key.isEmpty()||p.emergency(key)){p.message("Enter a regular phone number.");return;}
      CallFilter.put(p,type,key,true);rebuild();
     }))));
    });
    for(String n:CallFilter.list(p,type))link(numbers,n,()->p.showSheet(new ActionSheet(p,n,null,List.of(
     ActionSheet.Option.destructive("Remove from "+type,()->{CallFilter.put(p,type,n,false);rebuild();})))));
-   hint("Adding a number moves it out of the other list.");
+   hint(type.equals("Prefixes")?"Match the start of a number including its country code, such as +44. Indian numbers use +91 on Indian networks.":"Adding a number moves it out of the other list.");
    return;
   }
   if(screen.equals("Recordings")){Recordings.load(this);return;}
@@ -707,7 +724,7 @@ final class SettingsPage extends Dialog {
   if (closing) return;
   if(!screen.equals("Settings")){
    Motion.txSpring(page).snap(0);Motion.alphaSpring(page).snap(1);
-   navigate(screen.equals("Recordings")?"Call Recording":screen.equals("Blocklist")||screen.equals("Allowlist")?"Block & Filter":"Settings");return;
+   navigate(screen.equals("Recordings")?"Call Recording":screen.equals("Blocklist")||screen.equals("Allowlist")||screen.equals("Prefixes")||screen.equals("Blocked History")?"Block & Filter":"Settings");return;
   }
   closing = true;
   Motion.popOutRight(page, page.getWidth() > 0 ? page.getWidth() : u.dp(360), super::dismiss);

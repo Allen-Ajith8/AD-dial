@@ -426,6 +426,12 @@ public class DeviceChecks extends Phone {
   check(CallFilter.reject(this,key,false,false),"explicit block");
   s.navigate("Blocklist");find(s.body,key);
   prefs.edit().putBoolean("private",true).putBoolean("unsaved",true).apply();
+  CallFilter.put(this,"Prefixes","+44",true);
+  check(CallFilter.reject(this,"+441234567890",false,false),"prefix");
+  CallFilter.put(this,"Allowlist","+441234567890",true);
+  check(!CallFilter.reject(this,"+441234567890",false,false),"prefix exception");
+  CallFilter.put(this,"Prefixes","+44",false);
+  CallFilter.put(this,"Allowlist","+441234567890",false);
   check(CallFilter.reject(this,"",true,false)&&CallFilter.reject(this,"5550100",false,true)&&!CallFilter.reject(this,"5550100",false,false),"filter rules");
   CallFilter.put(this,"Allowlist",key,true);
   s.navigate("Allowlist");find(s.body,key);

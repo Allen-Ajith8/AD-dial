@@ -15,6 +15,11 @@ final class CallFilter {
  }
  static Set<String> list(Context c,String type){return new TreeSet<>(prefs(c).getStringSet(type,Set.of()));}
  static void put(Context c,String type,String n,boolean add){
+  if(type.equals("Prefixes")){
+   var set=list(c,type);
+   if(add)set.add(n);else set.remove(n);
+   prefs(c).edit().putStringSet(type,set).apply();return;
+  }
   var allow=list(c,"Allowlist");var block=list(c,"Blocklist");
   allow.remove(n);block.remove(n);
   if(add)(type.equals("Allowlist")?allow:block).add(n);
@@ -23,6 +28,7 @@ final class CallFilter {
  static boolean reject(Context ctx,String n,boolean hidden,boolean unsaved){
   if(hidden)return prefs(ctx).getBoolean("private",false);
   if(n.isEmpty()||list(ctx,"Allowlist").contains(n))return false;
+  for(String prefix:list(ctx,"Prefixes"))if(!prefix.isEmpty()&&n.startsWith(prefix))return true;
   return list(ctx,"Blocklist").contains(n)||(unsaved&&prefs(ctx).getBoolean("unsaved",false));
  }
  final Telecom t;
@@ -38,6 +44,9 @@ final class CallFilter {
     d.getHandlePresentation()==TelecomManager.PRESENTATION_UNKNOWN;
   String raw=Telecom.number(c);
   String n=key(t,raw);
+  if(!n.isEmpty())try{
+   if(t.getSystemService(android.telephony.TelephonyManager.class).isEmergencyNumber(raw))return;
+  }catch(RuntimeException ignored){return;}
   if(reject(t,n,hidden,false)){
    pending.add(c);finish(c,true);return;
   }
@@ -60,6 +69,10 @@ final class CallFilter {
   if(block&&Telecom.state(c)==Call.STATE_RINGING){
    try{
     c.reject(false,null);
+    String entry=System.currentTimeMillis()+" "+(c.getDetails().getHandlePresentation()==TelecomManager.PRESENTATION_ALLOWED?key(t,Telecom.number(c)):"");
+    var events=list(t,"blocked_history");events.add(entry);
+    while(events.size()>100)events.remove(events.iterator().next());
+    prefs(t).edit().putStringSet("blocked_history",events).apply();
     pending.add(c);
     t.handler.postDelayed(()->{if(pending.remove(c)&&t.live.contains(c))t.refresh();},1500);
     return;
