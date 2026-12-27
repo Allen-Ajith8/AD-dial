@@ -409,6 +409,8 @@ public class Phone extends Activity {
      if(t==null||t.primary==null)return;
      Call selected=t.primary;
      List<ActionSheet.Option> options=new ArrayList<>();
+     String key=CallFilter.key(this,Telecom.number(selected));
+     if(!key.isEmpty())options.add(ActionSheet.Option.of("Call Notes",()->NumberTools.notes(this,key)));
      if(!selected.getChildren().isEmpty())options.add(ActionSheet.Option.of("Participants",()->Participants.show(this,t,selected)));
      if(t.canAdd())options.add(ActionSheet.Option.of("Add Call",()->beginAdd(t,selected)));
      Call other=t.held();

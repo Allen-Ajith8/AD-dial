@@ -405,6 +405,8 @@ final class ContactDetails extends Dialog {
   addActionRow(card,"Share Contact",false,this::showShareMenu);
   String filterNumber=CallFilter.key(p,number);
   if(!filterNumber.isEmpty()&&!p.emergency(filterNumber)){
+   card.addView(divider());
+   addActionRow(card,"Call Notes",false,v->NumberTools.notes(p,filterNumber));
    boolean blocked=CallFilter.list(p,"Blocklist").contains(filterNumber);
    boolean allowed=CallFilter.list(p,"Allowlist").contains(filterNumber);
    card.addView(divider());
