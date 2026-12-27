@@ -130,6 +130,9 @@ public class DeviceChecks extends Phone {
   Log.i(TAG,"PASS continuous alphabet drag across empty sections to last contact");
  }
  void notifications(){
+  var service=new Telecom();
+  service.ringer.stop();
+  Log.i(TAG,"PASS Telecom constructs before Android attaches its context");
   check(Telecom.needsCallScreen(false,true,4,false,false),"failed alert fallback");
   check(Telecom.needsCallScreen(true,false,4,false,false),"blocked alerts fallback");
   check(Telecom.needsCallScreen(true,true,2,false,false),"low priority fallback");

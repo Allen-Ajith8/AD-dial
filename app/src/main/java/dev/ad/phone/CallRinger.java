@@ -20,7 +20,8 @@ final class CallRinger {
  private boolean active;
 
  CallRinger(Context context) {
-  ctx = context.getApplicationContext();
+  // Owned by Telecom. Its base context is attached only after construction.
+  ctx = context;
  }
 
  void start(Call call, Uri ringtoneUri) {
@@ -67,14 +68,14 @@ final class CallRinger {
    mp.setDataSource(ctx, uri);
    mp.setLooping(true);
    mp.setOnErrorListener((p, what, extra) -> {
-    if (player == p) releasePlayer();
+    if (player == p) fallback(uri);
     return true;
    });
    mp.setOnPreparedListener(p -> {
     if (player == p && active) {
      try {
       p.start();
-     } catch (IllegalStateException ignored) {}
+     } catch (RuntimeException error) { fallback(uri); }
     } else {
      try {
       p.release();
@@ -85,12 +86,20 @@ final class CallRinger {
    mp.prepareAsync();
    return true;
   } catch (Exception e) {
-   Log.w("ADPhone", "Ringtone playback failed for " + uri, e);
+   Log.w("ADPhone", "Ringtone playback unavailable");
    try {
     mp.release();
    } catch (RuntimeException ignored) {}
    if (player == mp) player = null;
    return false;
+  }
+ }
+
+ private void fallback(Uri failed) {
+  releasePlayer();
+  Uri standard = Settings.System.DEFAULT_RINGTONE_URI;
+  if(active && standard!=null && !standard.equals(failed)) {
+   try { playUri(standard); } catch(RuntimeException ignored) {}
   }
  }
 
@@ -116,7 +125,7 @@ final class CallRinger {
   if (mp != null) {
    try {
     if (mp.isPlaying()) mp.stop();
-   } catch (IllegalStateException ignored) {}
+   } catch (RuntimeException ignored) {}
    try {
     mp.release();
    } catch (RuntimeException ignored) {}

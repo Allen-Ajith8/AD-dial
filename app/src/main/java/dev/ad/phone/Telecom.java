@@ -444,8 +444,6 @@ public class Telecom extends InCallService {
    if(previous!=null&&instance==this&&(connected.containsKey(previous)||previous.getDetails().getCallDirection()==Call.Details.DIRECTION_OUTGOING))showEnd(previous,nm);
   }else{
    boolean ring=state(primary)==Call.STATE_RINGING;
-   if(ring&&shouldRing())ringer.start(primary,ringtoneUri());
-   else ringer.stop();
    lookupCaller(primary);
    String channel=ring?incomingChannel():"ongoing";
    nm.cancel(ring?CallAlerts.ACTIVE:CallAlerts.RINGING);
@@ -477,6 +475,10 @@ public class Telecom extends InCallService {
     if(Phone.visible==null)try{startActivity(open());}
     catch(RuntimeException e){android.util.Log.w("ADPhone","Incoming screen launch unavailable");}
    }
+   try{
+    if(ring&&shouldRing())ringer.start(primary,ringtoneUri());
+    else ringer.stop();
+   }catch(RuntimeException e){android.util.Log.w("ADPhone","Ringer unavailable");}
   }
   if(Phone.visible!=null)Phone.visible.render();
  }
