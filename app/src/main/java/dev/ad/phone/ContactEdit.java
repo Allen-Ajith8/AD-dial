@@ -71,6 +71,7 @@ final class ContactEdit extends Dialog {
  }
  final dev.ad.phone.Phone p;
  final Ui u;
+ final LinearLayout page;
  final ScrollView scroll;
  final EditText name,number;
  final TextView done;
@@ -84,8 +85,9 @@ final class ContactEdit extends Dialog {
    getWindow().setWindowAnimations(0);
    getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
   }
-  scroll=new ScrollView(p);scroll.setBackgroundColor(u.dark?0xff111116:0xfff2f2f7);
-  scroll.setOnApplyWindowInsetsListener((v,w)->{
+  page=new LinearLayout(p);page.setOrientation(1);
+  scroll=new ScrollView(p);page.setBackgroundColor(u.dark?0xff111116:0xfff2f2f7);
+  page.setOnApplyWindowInsetsListener((v,w)->{
    var in=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime()|WindowInsets.Type.displayCutout());
    v.setPadding(in.left+u.dp(16),in.top+u.dp(12),in.right+u.dp(16),in.bottom);return w;
   });
@@ -100,7 +102,7 @@ final class ContactEdit extends Dialog {
   done=u.label("Done",16,0xffffffff);done.setBackground(u.rounded(0xff007aff,25));
   Motion.attachPress(done,0.90f,0.80f);
   done.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);save();});
-  top.addView(done,u.dp(72),u.dp(46));body.addView(top,-1,-2);
+  top.addView(done,u.dp(72),u.dp(46));page.addView(top,-1,-2);heading.setAccessibilityHeading(true);
   var avatar=u.avatar(title.isBlank()?"?":title,92);
   var lp=new LinearLayout.LayoutParams(u.dp(92),u.dp(92));lp.setMargins(0,u.dp(30),0,u.dp(25));body.addView(avatar,lp);
   name=field(body,"Full name",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -108,9 +110,10 @@ final class ContactEdit extends Dialog {
   name.setText(title.equals(digits)?"":title);number.setText(digits);
   if(key.isEmpty())moreFields(body,List.of());
   scroll.addView(body);
-  scroll.setAlpha(0f);
-  setContentView(scroll);
-  scroll.post(()->Motion.enterSheet(scroll,u.dp(110)));
+  page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  page.setAlpha(0f);
+  setContentView(page);
+  page.post(()->Motion.enterSheet(page,u.dp(110)));
   if(!key.isEmpty()){
    enabled(false);
    Posters.worker.execute(()->{
@@ -138,7 +141,7 @@ final class ContactEdit extends Dialog {
  void closeAnimated(){
   if(closing)return;
   closing=true;
-  Motion.exitSheet(scroll,u.dp(110),super::dismiss);
+  Motion.exitSheet(page,u.dp(110),super::dismiss);
  }
  public void onBackPressed(){closeAnimated();}
  EditText field(LinearLayout body,String label,int type){
