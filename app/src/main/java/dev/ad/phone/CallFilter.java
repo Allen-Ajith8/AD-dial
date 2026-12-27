@@ -64,15 +64,17 @@ final class CallFilter {
    t.handler.post(()->finish(c,unsaved&&raw.equals(Telecom.number(c))&&reject(t,n,false,true)));
   });
  }
+ static void log(Context ctx,String number){
+  var events=list(ctx,"blocked_history");events.add(System.currentTimeMillis()+" "+number);
+  while(events.size()>100)events.remove(events.iterator().next());
+  prefs(ctx).edit().putStringSet("blocked_history",events).apply();
+ }
  void finish(Call c,boolean block){
   if(!pending.remove(c)||!t.live.contains(c)||Telecom.instance!=t)return;
   if(block&&Telecom.state(c)==Call.STATE_RINGING){
    try{
     c.reject(false,null);
-    String entry=System.currentTimeMillis()+" "+(c.getDetails().getHandlePresentation()==TelecomManager.PRESENTATION_ALLOWED?key(t,Telecom.number(c)):"");
-    var events=list(t,"blocked_history");events.add(entry);
-    while(events.size()>100)events.remove(events.iterator().next());
-    prefs(t).edit().putStringSet("blocked_history",events).apply();
+    log(t,key(t,Telecom.number(c)));
     pending.add(c);
     t.handler.postDelayed(()->{if(pending.remove(c)&&t.live.contains(c))t.refresh();},1500);
     return;

@@ -377,14 +377,14 @@ public class DeviceChecks extends Phone {
   var prefs=CallFilter.prefs(this);prefs.edit().clear().commit();
   var s=new SettingsPage(this);
   s.show();
-  for(String title:List.of("Operator Settings","Speed Dial","Answer & End Calls","Call Recording","Block & Filter","Blocklist","Allowlist","Settings")){
+  for(String title:List.of("Operator Settings","Speed Dial","Answer & End Calls","Call Recording","Block & Filter","Blocklist","Allowlist","Blocked History","Prefixes","Appearance","History","Privacy","Recordings","Settings")){
    s.navigate(title);
    var labels=new ArrayList<android.view.View>();
    s.page.findViewsWithText(labels,title,android.view.View.FIND_VIEWS_WITH_TEXT);
    long exact=labels.stream().filter(v->v instanceof android.widget.TextView t&&title.contentEquals(t.getText())).count();
    check(exact==1&&title.contentEquals(s.heading.getText())&&s.heading.isAccessibilityHeading(),"single toolbar title for "+title);
   }
-  Log.i(TAG,"PASS single toolbar title on all eight settings pages");
+  Log.i(TAG,"PASS single toolbar title on all settings pages");
   for(String title:List.of("Mobile Network","Speed Dial","Block & Filter","Answer & End Calls","Call Recording","Operator Settings","Flash on incoming calls","Edge lighting"))find(s.body,title);
   s.navigate("Operator Settings");find(s.body,"Roaming");find(s.body,"Call Settings");find(s.body,"Voicemail");
   Log.i(TAG,"PASS settings and SIM, carrier and roaming navigation");
@@ -430,6 +430,8 @@ public class DeviceChecks extends Phone {
   check(CallFilter.reject(this,key,false,false),"explicit block");
   s.navigate("Blocklist");find(s.body,key);
   prefs.edit().putBoolean("private",true).putBoolean("unsaved",true).apply();
+  CallFilter.log(this,"5550100");
+  check(CallFilter.list(this,"blocked_history").size()==1,"screened log");
   CallFilter.put(this,"Prefixes","+44",true);
   check(CallFilter.reject(this,"+441234567890",false,false),"prefix");
   CallFilter.put(this,"Allowlist","+441234567890",true);

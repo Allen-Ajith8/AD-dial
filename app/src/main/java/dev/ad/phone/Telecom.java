@@ -346,6 +346,10 @@ public class Telecom extends InCallService {
   if(d.getHandlePresentation()!=TelecomManager.PRESENTATION_ALLOWED)return "Private number";
   if(d.getContactDisplayName()!=null&&!d.getContactDisplayName().isBlank())return d.getContactDisplayName();
   if(contactNames.containsKey(c))return contactNames.get(c);
+  if(d.getCallDirection()==Call.Details.DIRECTION_INCOMING){
+   if(CallFilter.list(this,"Spam").contains(CallFilter.key(this,number(c))))return "Reported spam · "+number(c);
+   if(d.getCallerNumberVerificationStatus()==Connection.VERIFICATION_STATUS_FAILED)return "Verification failed · "+number(c);
+  }
   int presentation=d.getCallerDisplayNamePresentation();
   if(presentation==TelecomManager.PRESENTATION_ALLOWED){
    String display=CallerNames.clean(d.getCallerDisplayName());

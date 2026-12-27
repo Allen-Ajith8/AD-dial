@@ -410,6 +410,14 @@ final class ContactDetails extends Dialog {
   String filterNumber=CallFilter.key(p,number);
   if(!filterNumber.isEmpty()&&!p.emergency(filterNumber)){
    card.addView(divider());
+   boolean spam=CallFilter.list(p,"Spam").contains(filterNumber);
+   addActionRow(card,spam?"Remove spam warning":"Mark as spam on this phone",false,v->{
+    var set=CallFilter.list(p,"Spam");
+    if(spam)set.remove(filterNumber);else set.add(filterNumber);
+    CallFilter.prefs(p).edit().putStringSet("Spam",set).apply();
+    renderBottomActions();
+   });
+   card.addView(divider());
    addActionRow(card,"Preferred Line",false,v->Lines.choose(p,filterNumber));
    card.addView(divider());
    addActionRow(card,"Call Notes",false,v->NumberTools.notes(p,filterNumber));

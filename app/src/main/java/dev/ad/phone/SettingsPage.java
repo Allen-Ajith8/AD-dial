@@ -210,6 +210,17 @@ final class SettingsPage extends Dialog {
    }
    link(lists,"Blocked History",()->navigate("Blocked History"));
    hint("Allowed numbers bypass AD Phone filters. Android’s own blocked numbers are separate.");
+   var roles=p.getSystemService(android.app.role.RoleManager.class);
+   String role=android.app.role.RoleManager.ROLE_CALL_SCREENING;
+   if(roles.isRoleAvailable(role)){
+    var early=group("BEFORE RINGING");
+    if(roles.isRoleHeld(role))toggle(early,"Screen blocked numbers and prefixes","screening");
+    else link(early,"Choose screening app",()->{
+     try{p.startActivityForResult(roles.createRequestRoleIntent(role),88);}
+     catch(RuntimeException e){p.message("Screening unavailable");}
+    });
+    hint("Choosing AD Phone replaces your current screening app. Enable screening here after selection. Other filters still run in the dialer.");
+   }
    link(group("SYSTEM"),"Blocked Numbers",()->system("android.telecom.action.MANAGE_BLOCKED_NUMBERS"));
    return;
   }
