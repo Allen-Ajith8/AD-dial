@@ -126,6 +126,7 @@ final class SettingsPage extends Dialog {
   toolbar.addView(back, u.dp(46), u.dp(46));
   heading = u.label("Settings", 18, u.white);
   heading.setTypeface(Typeface.DEFAULT_BOLD);
+  heading.setAccessibilityHeading(true);
   toolbar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
   toolbar.addView(new Space(p), u.dp(46), u.dp(46));
   foreground.addView(toolbar, -1, u.dp(54));
@@ -148,12 +149,6 @@ final class SettingsPage extends Dialog {
   body.removeAllViews();
 
   heading.setText(screen);
-  var largeTitle = u.label(screen, 32, u.white);
-  largeTitle.setAutoSizeTextTypeUniformWithConfiguration(19,32,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-  largeTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-  largeTitle.setTypeface(Typeface.DEFAULT_BOLD);
-  largeTitle.setPadding(u.dp(4), u.dp(2), 0, u.dp(10));
-  body.addView(largeTitle, -1, u.dp(52));
 
   if(screen.equals("Operator Settings")){
    var sim=group("SIM & NETWORK");
