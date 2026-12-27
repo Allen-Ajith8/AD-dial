@@ -118,6 +118,26 @@ class Ui {
    p.dispatch(action);
   });
  }
+ static final class DigitGap extends android.text.style.MetricAffectingSpan {
+  public void updateDrawState(TextPaint p){p.setLetterSpacing(.22f);}
+  public void updateMeasureState(TextPaint p){updateDrawState(p);}
+ }
+ static void styleDigits(EditText field){
+  Editable ed=field.getText();
+  for(var gap:ed.getSpans(0,ed.length(),DigitGap.class))ed.removeSpan(gap);
+  String raw=ed.toString();
+  field.setTextSize(raw.length()>13?22:32);
+  if(!raw.matches("[+]?[0-9]{5,15}"))return;
+  String formatted=android.telephony.PhoneNumberUtils.formatNumber(raw,Locale.getDefault().getCountry());
+  if(formatted==null||!formatted.replaceAll("[^+0-9]","").equals(raw))return;
+  int i=0;
+  for(char ch:formatted.toCharArray()){
+   if(i>=raw.length())break;
+   if(ch==raw.charAt(i))i++;
+   else if(i>0&&ed.getSpans(i-1,i,DigitGap.class).length==0)
+    ed.setSpan(new DigitGap(),i-1,i,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  }
+ }
  boolean handleKeypadEdit(String action){
   Editable ed=keypadDigits.getText();
   if(ed==null)return false;
@@ -194,6 +214,7 @@ class Ui {
      if(line.startsWith("center\t"))newDigits=line.substring(7);
      else if(line.startsWith("match\t")||line.startsWith("link\tAdd")||line.startsWith("caption\t"))subLine=line;
     }
+    boolean changed=!digits.equals(newDigits);
     digits=newDigits;
     if(!keypadDigits.getText().toString().equals(newDigits)){
      int sel=keypadDigits.getSelectionStart();
@@ -202,7 +223,9 @@ class Ui {
      keypadDigits.setText(newDigits);
      keypadDigits.setSelection(atEnd?newDigits.length():Math.min(sel,newDigits.length()));
      syncingDigits=false;
-     keypadDigits.setTextSize(newDigits.length()>13?22:32);
+    }
+    if(changed){
+     styleDigits(keypadDigits);
      if(!newDigits.isEmpty())Motion.pulseText(keypadDigits);
     }
     updateKeypadSub(subLine);
@@ -889,6 +912,7 @@ class Ui {
       ed.setTextColor(white);
       ed.setTextSize(text.length()>13?22:32);
       ed.setText(text);
+      styleDigits(ed);
       ed.setSelection(text.length());
       ed.setCursorVisible(true);
       ed.setPadding(dp(8),0,dp(8),0);
@@ -905,6 +929,7 @@ class Ui {
          ed.setSelection(cleaned.length());
          syncingDigits=false;
         }
+        styleDigits(ed);
         digits=cleaned;
         p.dispatch("set:"+cleaned);
        }

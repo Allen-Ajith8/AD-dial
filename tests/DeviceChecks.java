@@ -405,6 +405,11 @@ public class DeviceChecks extends Phone {
   for(String title:List.of("Mobile Network","Speed Dial","Block & Filter","Answer & End Calls","Call Recording","Operator Settings","Flash on incoming calls","Edge lighting"))find(s.body,title);
   s.navigate("Operator Settings");find(s.body,"Roaming");find(s.body,"Call Settings");find(s.body,"Voicemail");
   Log.i(TAG,"PASS settings and SIM, carrier and roaming navigation");
+  var formatted=new android.widget.EditText(this);
+  for(String raw:List.of("+919876543210","*123#","123,4;56")){
+   formatted.setText(raw);Ui.styleDigits(formatted);check(raw.contentEquals(formatted.getText()),"display-only grouping");
+  }
+  Log.i(TAG,"PASS visual grouping preserves phone numbers, service codes and post-dial digits");
   SpeedDial.assign(this,2,"Alex","5550100");
   s.navigate("Speed Dial");find(s.body,"Alex");find(s.body,"Voicemail");
   check(SpeedDial.number(this,2).equals("5550100"),"saved speed number");
@@ -424,7 +429,7 @@ public class DeviceChecks extends Phone {
   check(SpeedDial.number(this,2).isBlank(),"clear speed number");
   Log.i(TAG,"PASS speed dial grid, storage and removal");
   s.navigate("Answer & End Calls");
-  for(String label:List.of("Vibrate on answer and end","Default to speaker","Auto-answer on external audio","Lift to ear to answer")){
+  for(String label:List.of("Vibrate on answer and end","Post-call shortcuts","Vibrate each minute","Default to speaker","Auto-answer on external audio","Lift to ear to answer")){
    var control=(android.widget.Switch)find(s.body,label);
    check(!control.isChecked(),"default off "+label);control.performClick();check(control.isChecked(),label);
    control.performClick();Log.i(TAG,"PASS toggle "+label);
