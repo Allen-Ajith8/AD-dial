@@ -179,6 +179,13 @@ final class SettingsPage extends Dialog {
    volumeButton(buttons,"System silence",android.view.KeyEvent.KEYCODE_UNKNOWN,"minimizeSystem");
    hint("Silence only keeps the answer slider visible. Silence & minimize moves the call to Live Alerts or the notification shade. You can still answer or decline.");
    hint("System silence applies when Android silences a call without telling AD Phone which key was pressed.");
+   var gesture=group("AUTO-ANSWER");
+   toggle(gesture,"Lift to ear to answer","lift");
+   hint("Answers when you lift the phone to your ear on the incoming call screen. Silenced calls and calls using external audio are excluded.");
+   if(android.os.Build.MANUFACTURER.equalsIgnoreCase("OnePlus")||android.os.Build.MANUFACTURER.equalsIgnoreCase("OPPO")){
+    link(gesture,"Open phone settings",()->system(Settings.ACTION_SETTINGS));
+    hint("For the separate system gesture, search phone settings for “Lift to ear to answer calls”.");
+   }
    var sound=group("CALL FEEDBACK");
    toggle(sound,"Vibrate on answer and end","vibrate");
    toggle(sound,"Post-call shortcuts","followUp");
@@ -206,8 +213,6 @@ final class SettingsPage extends Dialog {
    var power=group("SYSTEM");
    link(power,"Power Button & Accessibility",()->system(Settings.ACTION_ACCESSIBILITY_SETTINGS));
    hint("Look for Power button ends call in Accessibility.");
-   toggle(power,"Lift to ear to answer","lift");
-   hint("On the full incoming screen, lift the phone upright and bring it to your ear. Requires motion and proximity sensors. Skips calls with external audio connected.");
    return;
   }
   if(screen.equals("Block & Filter")){
