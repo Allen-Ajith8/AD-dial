@@ -252,11 +252,23 @@ class Ui {
    currentPage=newPage;
    list=null;input=null;indexBar=null;keypadDigits=null;keypadSub=null;keypadErase=null;
    buildingKeypad=(newTab==2);
+   LinearLayout padPage=newPage;
+   if(buildingKeypad){
+    int hand=CallFilter.prefs(p).getInt("hand",0);
+    if(p.getResources().getConfiguration().screenHeightDp<560){
+     var scroll=new ScrollView(p);scroll.setFillViewport(true);scroll.setClipToPadding(false);
+     scroll.setPadding(0,0,0,dp(78));
+     padPage=new LinearLayout(p);padPage.setOrientation(1);
+     scroll.addView(padPage,-1,-2);newPage.addView(scroll,-1,-1);
+    }
+    int inset=hand==0?0:dp(Math.max(0,p.getResources().getConfiguration().screenWidthDp-32-246));
+    padPage.setPadding(hand==2?inset:0,0,hand==1?inset:0,0);
+   }
    for(int i=0;i<rows.length-1;i++){
     String line=rows[i];
     if(line.equals("space")){
      boolean belowPad=i==rows.length-2;
-     newPage.addView(new Space(p),new LinearLayout.LayoutParams(-1,0,belowPad?.55f:1f));
+     padPage.addView(new Space(p),new LinearLayout.LayoutParams(-1,0,belowPad?.55f:1f));
      continue;
     }
     if(line.equals("input")){
@@ -313,9 +325,9 @@ class Ui {
      if(!crossFade)list.setSelectionFromTop(old,y);
      continue;
     }
-    newPage.addView(row(line),-1,-2);
+    padPage.addView(row(line),-1,-2);
    }
-   if(newTab==2)newPage.addView(new Space(p),-1,dp(84));
+   if(newTab==2&&padPage==newPage)newPage.addView(new Space(p),-1,dp(84));
    buildingKeypad=false;
    int prevTab=lastTab;
    lastTab=newTab;activeTab=newTab;lastFilterTitle=filterTitle;lastBanner=banner;wasActive=false;wasIncoming=false;wasTones=false;
@@ -832,6 +844,7 @@ class Ui {
   var config=p.getResources().getConfiguration();
   // Keep the full-screen keypad together, reserving height for the number and navigation.
   int column=Math.min(100,Math.min((config.screenWidthDp-32)/3,config.screenWidthDp*26/100));
+  if(buildingKeypad&&CallFilter.prefs(p).getInt("hand",0)!=0)column=Math.min(column,82);
   int pitch=Math.max(50,Math.min(column*88/100,(config.screenHeightDp-285)/5));
   int diameter=Math.max(48,pitch*81/100);
   if(line.startsWith("title\t")){

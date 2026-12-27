@@ -284,6 +284,13 @@ final class SettingsPage extends Dialog {
     if(choice.equals(current))return;
     prefs().edit().putString("theme",choice).apply();dismiss();p.recreate();
    });
+   var hands=group("KEYPAD POSITION");
+   int hand=prefs().getInt("hand",0);
+   String[] modes={"Center","Left hand","Right hand"};
+   for(int i=0;i<modes.length;i++){
+    int value=i;
+    link(hands,modes[i]+(hand==i?"  ✓":""),()->{prefs().edit().putInt("hand",value).apply();rebuild();});
+   }
    hint("In-call controls stay dark for contrast over contact photos.");
    var posters=group("DEFAULT CALL BACKGROUND");
    String selected=prefs().getString("background","");
