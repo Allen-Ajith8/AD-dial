@@ -25,6 +25,7 @@ public class Phone extends Activity {
  ContactDetails pendingFavorite;
  ContactEdit editing;
  SettingsPage settingsPage;
+ VideoSession videoSession;
  ActionSheet sheet;
  Call addingTo;
  long openedCallId;
@@ -210,7 +211,7 @@ public class Phone extends Activity {
   }
  }
  public void onResume(){super.onResume();visible=this;reload();if(settingsPage!=null&&settingsPage.isShowing())settingsPage.rebuild();}
- public void onPause(){flash.stop();ear.stop();if(visible==this)visible=null;super.onPause();}
+ public void onPause(){if(videoSession!=null)videoSession.close();flash.stop();ear.stop();if(visible==this)visible=null;super.onPause();}
  void reload(){
   long token=Directory.generation.incrementAndGet();
   boolean p=granted(READ_CONTACTS),r=granted(READ_CALL_LOG);
@@ -312,6 +313,7 @@ public class Phone extends Activity {
  void render(){
   Telecom t=Telecom.instance;
   boolean active=t!=null&&t.primary!=null;
+  if(videoSession!=null&&(!active||t.primary!=videoSession.call||Telecom.state(t.primary)!=Call.STATE_ACTIVE))videoSession.close();
   if(CallRecorder.active()&&(!CallRecorder.current()||addingTo!=null))CallRecorder.stopCurrent();
   if(showingEnd){
    if(!active)return;
@@ -414,6 +416,7 @@ public class Phone extends Activity {
      String key=CallFilter.key(this,Telecom.number(selected));
      if(!key.isEmpty())options.add(ActionSheet.Option.of("Call Notes",()->NumberTools.notes(this,key)));
      if(!selected.getChildren().isEmpty())options.add(ActionSheet.Option.of("Participants",()->Participants.show(this,t,selected)));
+     if(VideoSession.supported(selected))options.add(ActionSheet.Option.of("Video",()->VideoSession.start(this,selected)));
      if(selected.isRttActive()||selected.getDetails().can(Call.Details.CAPABILITY_REMOTE_PARTY_SUPPORTS_RTT))
       options.add(ActionSheet.Option.of("Real-time Text",()->TextCall.show(this,selected)));
      if(t.canAdd())options.add(ActionSheet.Option.of("Add Call",()->beginAdd(t,selected)));

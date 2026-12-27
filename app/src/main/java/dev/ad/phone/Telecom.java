@@ -310,7 +310,7 @@ public class Telecom extends InCallService {
     ? ep.getEndpointType()==CallEndpoint.TYPE_EARPIECE
     : (getCallAudioState()==null||getCallAudioState().getRoute()==CallAudioState.ROUTE_EARPIECE);
   int s=primary==null?Call.STATE_DISCONNECTED:state(primary);
-  boolean shouldHold=primary!=null&&(s==Call.STATE_ACTIVE||s==Call.STATE_DIALING||s==Call.STATE_CONNECTING||s==Call.STATE_HOLDING)&&onEarpiece;
+  boolean shouldHold=primary!=null&&!VideoProfile.isVideo(primary.getDetails().getVideoState())&&(s==Call.STATE_ACTIVE||s==Call.STATE_DIALING||s==Call.STATE_CONNECTING||s==Call.STATE_HOLDING)&&onEarpiece;
   try{
    if(shouldHold){
     if(proximityLock==null){
