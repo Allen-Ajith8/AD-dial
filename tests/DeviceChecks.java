@@ -160,6 +160,13 @@ public class DeviceChecks extends Phone {
   check(ongoing.actions.length>=1&&ongoing.getChannelId().equals("ongoing"),"ongoing");
   Log.i(TAG,"PASS Live Alert promotion eligibility and ongoing call timer");
   var missed=CallAlerts.missed(this,2,"5550100");
+  String saved=CallAlerts.identity("5550100","Alex",android.telecom.TelecomManager.PRESENTATION_ALLOWED);
+  check(saved.equals("Alex · 5550100")&&CallAlerts.visibleNumber("tel:5550100").equals("5550100"),"missed caller name");
+  check(CallAlerts.identity("5550100","Alex",android.telecom.TelecomManager.PRESENTATION_RESTRICTED).equals("Private number"),"restricted missed call");
+  check(CallAlerts.resolveMissed(this,1,"5550100").equals("5550100"),"no contacts permission fallback");
+  var grouped=CallAlerts.missed(this,2,saved+"\n5550199");
+  check(saved.contentEquals(grouped.extras.getCharSequence("android.title"))&&grouped.extras.getCharSequence("android.bigText").toString().contains("5550199"),"multiple missed callers");
+  Log.i(TAG,"PASS missed caller names, grouping, privacy and permission fallback");
   check(missed.number==2&&missed.contentIntent!=null&&missed.deleteIntent!=null,"missed");
   Log.i(TAG,"PASS incoming with and without full screen, ongoing and missed call notifications");
  }

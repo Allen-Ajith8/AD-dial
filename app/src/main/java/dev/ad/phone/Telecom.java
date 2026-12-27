@@ -86,19 +86,25 @@ public class Telecom extends InCallService {
   }
  }
  final Map<Call,String> directoryNames=new IdentityHashMap<>();
+ static final java.util.concurrent.ExecutorService callerWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
  void lookupCaller(Call call){
   String n=number(call);
-  if(n.equals(lookupNumbers.get(call)))return;
+  if(n.equals(lookupNumbers.get(call))){
+   String current=call.getDetails().getContactDisplayName();
+   if(current!=null&&!current.isBlank())contactNames.put(call,current);
+   return;
+  }
   directoryNames.remove(call);lookupNumbers.put(call,n);contactNames.remove(call);
   String known=call.getDetails().getContactDisplayName();
-  if(n.isBlank()||(known!=null&&!known.isBlank()))return;
-  Directory.worker.execute(()->{
+  if(n.isBlank())return;
+  if(known!=null&&!known.isBlank()){contactNames.put(call,known);return;}
+  callerWorker.execute(()->{
    var uri=Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI,Uri.encode(n));
    try(var c=getContentResolver().query(uri,new String[]{PhoneLookup.DISPLAY_NAME},null,null,null)){
     if(c==null)return;
     if(!c.moveToFirst()){handler.post(()->CallerDirectory.lookup(this,call,n));return;}
+    while(c.getString(0)==null||c.getString(0).isBlank())if(!c.moveToNext())return;
     String display=c.getString(0);
-    if(display==null||display.isBlank())return;
     handler.post(()->{
      if(instance==this&&live.contains(call)&&n.equals(number(call))){
       contactNames.put(call,display);if(primary==call)refresh();
@@ -370,7 +376,8 @@ public class Telecom extends InCallService {
    String cached=CallerNames.cached(CallerNames.prefs(this),CallerNames.key(number(c),CallerNames.india(this)),System.currentTimeMillis());
    if(!cached.isBlank())return cached;
   }
-  return d.getHandle()==null?"Unknown caller":d.getHandle().getSchemeSpecificPart();
+  String handle=d.getHandle()==null?null:d.getHandle().getSchemeSpecificPart();
+  return handle==null||handle.isBlank()?"Unknown caller":handle;
  }
  String label(){
   return switch(state(primary)){
