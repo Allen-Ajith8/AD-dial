@@ -204,6 +204,11 @@ public class Telecom extends InCallService {
   try{call.postDialContinue(send);}catch(RuntimeException error){unavailable("Unable to continue dialing.");}
  }
  final Call.Callback cb=new Call.Callback(){
+  public void onRttRequest(Call c,int id){TextCall.request(Phone.visible,c,id);}
+  public void onRttInitiationFailure(Call c,int reason){if(primary==c)unavailable("Real-time text unavailable");}
+  public void onRttStatusChanged(Call c,boolean active,Call.RttCall rtt){
+   if(active&&TextCall.current(Phone.visible,c)&&Phone.visible.sheet==null)TextCall.show(Phone.visible,c);
+  }
   public void onPostDialWait(Call c,String remaining){
    if(!live.contains(c)||remaining==null)return;
    waits.put(c,remaining);

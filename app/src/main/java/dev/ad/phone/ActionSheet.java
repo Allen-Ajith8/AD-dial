@@ -32,6 +32,12 @@ final class ActionSheet extends Dialog {
  final View scrim;
  final LinearLayout sheet;
  boolean closing;
+ Runnable onAbandon;
+ @Override public void dismiss(){
+  var action=onAbandon;onAbandon=null;
+  if(action!=null)try{action.run();}catch(RuntimeException ignored){}
+  super.dismiss();
+ }
 
  ActionSheet(dev.ad.phone.Phone phone, String title, View customContent, List<Option> options) {
   super(phone, phone.ui.dark || phone.ui.active
@@ -149,7 +155,8 @@ final class ActionSheet extends Dialog {
   Motion.alphaSpring(scrim).to(0f, 440f, 0.95f);
   Motion.exitSheet(sheet, u.dp(180), () -> {
    if (!isShowing()) return;
-   super.dismiss();
+   if(after!=null)onAbandon=null;
+   dismiss();
    if (after != null) after.run();
   });
  }

@@ -414,6 +414,8 @@ public class Phone extends Activity {
      String key=CallFilter.key(this,Telecom.number(selected));
      if(!key.isEmpty())options.add(ActionSheet.Option.of("Call Notes",()->NumberTools.notes(this,key)));
      if(!selected.getChildren().isEmpty())options.add(ActionSheet.Option.of("Participants",()->Participants.show(this,t,selected)));
+     if(selected.isRttActive()||selected.getDetails().can(Call.Details.CAPABILITY_REMOTE_PARTY_SUPPORTS_RTT))
+      options.add(ActionSheet.Option.of("Real-time Text",()->TextCall.show(this,selected)));
      if(t.canAdd())options.add(ActionSheet.Option.of("Add Call",()->beginAdd(t,selected)));
      Call other=t.held();
      if(t.canSwap())options.add(ActionSheet.Option.of("Swap",()->{if(t.primary==selected&&t.held()==other)t.act("swap");}));
