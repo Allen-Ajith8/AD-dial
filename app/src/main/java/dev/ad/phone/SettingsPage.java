@@ -284,7 +284,19 @@ final class SettingsPage extends Dialog {
     if(choice.equals(current))return;
     prefs().edit().putString("theme",choice).apply();dismiss();p.recreate();
    });
-   hint("In-call controls stay dark for contrast over contact photos.");return;
+   hint("In-call controls stay dark for contrast over contact photos.");
+   var posters=group("DEFAULT CALL BACKGROUND");
+   String selected=prefs().getString("background","");
+   link(posters,selected.isEmpty()?"Gradient  ✓":"Gradient",()->{
+    prefs().edit().remove("background").apply();CallPosters.clear();rebuild();
+   });
+   for(int slot=1;slot<=3;slot++){
+    String id=CallPosters.SLOT+slot;
+    String title="Poster "+slot;
+    link(posters,title+(id.equals(selected)?"  ✓":""),()->p.editor.open(id,"Caller"));
+   }
+   hint("Save a poster to use it on calls without a contact photo. Each slot keeps its own crop, depth and lettering.");
+   return;
   }
   if(screen.equals("Privacy")){
    var permissions=group("ANDROID PERMISSIONS");

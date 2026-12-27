@@ -33,16 +33,22 @@ final class CallPosters {
   float textSpacing=prefs.getFloat("textSpacing:"+id,Posters.DEFAULT_TEXT_SPACING);
   return new Result(photo,enabled,mode,cut,textPos,textSize,textSpacing);
  }
+ static final String SLOT="ad-phone:background:";
+ static Result fallback(Context ctx){
+  String id=CallFilter.prefs(ctx).getString("background","");
+  return id.startsWith(SLOT)?result(ctx,id,Posters.read(ctx,id)):new Result(null,false);
+ }
  static synchronized CompletableFuture<Result> request(Context context,String number){
   String key=key(number);
-  if(key.isBlank())return CompletableFuture.completedFuture(new Result(null,false));
+  if(key.isBlank()&&CallFilter.prefs(context).getString("background","").isEmpty())return CompletableFuture.completedFuture(new Result(null,false));
   long now=SystemClock.elapsedRealtime();
   Entry previous=cache.get(key);
   if(previous!=null&&now-previous.time()<30000)return previous.result();
   Context app=context.getApplicationContext();
   var future=CompletableFuture.supplyAsync(()->{
    String id=Posters.lookup(app,number);
-   return result(app,id,Posters.read(app,id));
+   var photo=Posters.read(app,id);
+   return photo==null?fallback(app):result(app,id,photo);
   },loader).exceptionally(error->new Result(null,false));
   cache.put(key,new Entry(now,future));
   return future;

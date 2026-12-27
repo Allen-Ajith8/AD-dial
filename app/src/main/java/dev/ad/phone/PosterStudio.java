@@ -347,10 +347,16 @@ final class PosterStudio extends Dialog {
       .putFloat("textPos:"+id,textPos).putFloat("textSize:"+id,textSize).putFloat("textSpacing:"+id,textSpacing);
     }
     edit.apply();
+    if(id.startsWith(CallPosters.SLOT)){
+     var prefs=CallFilter.prefs(p);
+     if(photo!=null)prefs.edit().putString("background",id).apply();
+     else if(id.equals(prefs.getString("background","")))prefs.edit().remove("background").apply();
+    }
     CallPosters.clear();
     p.runOnUiThread(()->{
      if(p.isDestroyed())return;
      if(p.details!=null&&id.equals(p.details.resolvedId))p.details.displayPhoto(photo);
+     if(p.settingsPage!=null&&id.startsWith(CallPosters.SLOT))p.settingsPage.rebuild();
      p.message(photo==null?"Poster removed":"Contact poster saved");
     });
    }catch(Exception error){p.runOnUiThread(()->p.message("Couldn’t save poster"));}
