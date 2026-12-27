@@ -560,7 +560,7 @@ class Ui {
    panel.addView(item,-1,dp(48));
   }
   panel.addView(new Space(p),-1,dp(6));
-  for(String action:new String[]{"Edit Recents","Block & Filter","Manage Contacts","Settings"}){
+  for(String action:new String[]{"Edit Recents","History","Block & Filter","Manage Contacts","Settings"}){
    var item=label(action,16,white);item.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
    item.setPadding(dp(12),0,0,0);Motion.attachRow(item,highlight,dp(14));
    item.setOnClickListener(v->{
@@ -576,7 +576,7 @@ class Ui {
         .addCategory(android.content.Intent.CATEGORY_APP_CONTACTS));}
        catch(RuntimeException unavailable){p.dispatch("tab:1");}
       }))));
-     case "Block & Filter" -> {p.settings();if(p.settingsPage!=null)p.settingsPage.navigate(action);}
+     case "History","Block & Filter" -> {p.settings();if(p.settingsPage!=null)p.settingsPage.navigate(action);}
      default -> p.settings();
     }
    });

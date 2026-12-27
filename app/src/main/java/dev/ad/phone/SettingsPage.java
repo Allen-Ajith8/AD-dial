@@ -96,6 +96,7 @@ final class SettingsPage extends Dialog {
     ? android.R.style.Theme_Material_NoActionBar
     : android.R.style.Theme_Material_Light_NoActionBar);
   p = phone;
+  history=new History(this);
   u = p.ui;
   touchSlop = ViewConfiguration.get(p).getScaledTouchSlop();
   if (getWindow() != null) {
@@ -145,11 +146,13 @@ final class SettingsPage extends Dialog {
   page.post(() -> Motion.pushInRight(page, page.getWidth() > 0 ? page.getWidth() : u.dp(360)));
  }
 
+ final History history;
  void rebuild() {
   body.removeAllViews();
 
   heading.setText(screen);
 
+  if(screen.equals("History")){history.render();return;}
   if(screen.equals("Operator Settings")){
    var sim=group("SIM & NETWORK");
    link(sim,"Mobile Network",()->system(Settings.ACTION_NETWORK_OPERATOR_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
@@ -262,6 +265,7 @@ final class SettingsPage extends Dialog {
    return;
   }
   var calls=group("CALLING");
+  link(calls,"History",()->navigate("History"));
   link(calls,"Mobile Network",()->system(Settings.ACTION_NETWORK_OPERATOR_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS));
   link(calls,"Speed Dial",()->navigate("Speed Dial"));
   link(calls,"Answer & End Calls",()->navigate("Answer & End Calls"));
@@ -649,7 +653,7 @@ final class SettingsPage extends Dialog {
   return c;
  }
 
- private View divider() {
+ View divider() {
   var v = new View(p);
   v.setBackgroundColor(u.dark ? 0x24ffffff : 0x1a000000);
   var lp = new LinearLayout.LayoutParams(-1, Math.max(1, u.dp(1) / 2));

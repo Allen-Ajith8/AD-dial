@@ -348,6 +348,10 @@ final class ContactDetails extends Dialog {
   if(calls.isEmpty())return;
   var card=card();
   card.addView(sectionHeader("Recents"));
+  long total=calls.stream().mapToLong(CallEntry::duration).sum();
+  long missedCount=calls.stream().filter(r->r.type()==CallLog.Calls.MISSED_TYPE).count();
+  var stats=u.label(calls.size()+" recent · "+missedCount+" missed · "+CallAlerts.talkTime(total*1000),14,u.grey);
+  card.addView(stats,-1,u.dp(38));
   int limit=showAllRecents?calls.size():Math.min(3,calls.size());
   for(int i=0;i<limit;i++){
    CallEntry ce=calls.get(i);
