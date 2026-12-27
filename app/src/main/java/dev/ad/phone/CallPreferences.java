@@ -25,6 +25,17 @@ final class CallPreferences {
    &&external(AudioOutputs.current(t.outputs()));
  }
  final Runnable answer=this::answerNow;
+ Call reminding;
+ final Runnable reminder=this::minute;
+ void minute(){
+  if(reminding==null||t.primary!=reminding||Telecom.state(reminding)!=Call.STATE_ACTIVE||!on("minute"))return;
+  vibrate(75);
+  scheduleMinute();
+ };
+ void scheduleMinute(){
+  long elapsed=SystemClock.elapsedRealtime()-t.connected.getOrDefault(reminding,SystemClock.elapsedRealtime());
+  t.handler.postDelayed(reminder,60000-Math.floorMod(elapsed,60000L));
+ }
  void answerNow(){
   Call c=pending;pending=null;
   if(!canAnswer(c))return;
@@ -33,6 +44,11 @@ final class CallPreferences {
  }
  void update(){
   Call c=t.primary;
+  Call active=c!=null&&Telecom.state(c)==Call.STATE_ACTIVE&&on("minute")?c:null;
+  if(active!=reminding){
+   t.handler.removeCallbacks(reminder);reminding=active;
+   if(active!=null)scheduleMinute();
+  }
   boolean auto=canAnswer(c);
   if(!auto||pending!=c){
    t.handler.removeCallbacks(answer);pending=null;
@@ -59,7 +75,10 @@ final class CallPreferences {
   if(attempted==c)attempted=null;
  }
  void pulse(int duration){
-  if(on("vibrate"))try{
+  if(on("vibrate"))vibrate(duration);
+ }
+ void vibrate(int duration){
+  try{
    t.getSystemService(VibratorManager.class).getDefaultVibrator().vibrate(
      VibrationEffect.createOneShot(duration,VibrationEffect.DEFAULT_AMPLITUDE));
   }catch(RuntimeException ignored){}
