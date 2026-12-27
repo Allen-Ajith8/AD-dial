@@ -167,6 +167,7 @@ final class SettingsPage extends Dialog {
   if(screen.equals("Answer & End Calls")){
    var sound=group("CALL FEEDBACK");
    toggle(sound,"Vibrate on answer and end","vibrate");
+   toggle(sound,"Post-call shortcuts","followUp");
    toggle(sound,"Vibrate each minute","minute");
    toggle(sound,"Default to speaker","speaker");
    hint("Speaker is skipped when an external audio device is connected.");

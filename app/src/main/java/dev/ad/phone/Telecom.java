@@ -44,6 +44,13 @@ public class Telecom extends InCallService {
   var screen=Phone.visible;
   if(screen!=null&&screen.ui.active&&!screen.isFinishing()&&!screen.isDestroyed()){
    screen.callEnded(status);
+   if(CallFilter.prefs(this).getBoolean("followUp",false)&&!previous.getDetails().hasProperty(Call.Details.PROPERTY_CONFERENCE)){
+    String number=number(previous);
+    long expected=id;
+    screen.ui.root.postDelayed(()->{
+     if(id==expected)FollowUp.show(screen,number,status.equals("Line busy"));
+    },CallAlerts.END_MS+150);
+   }
   }else try{
    if(CallAlerts.alertsPref(this))nm.notify(CallAlerts.ENDED,CallAlerts.ended(this,duration,status));
   }catch(SecurityException|IllegalArgumentException ignored){}
