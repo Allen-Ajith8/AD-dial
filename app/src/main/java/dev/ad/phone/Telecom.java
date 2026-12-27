@@ -26,14 +26,26 @@ public class Telecom extends InCallService {
   if(status==Call.STATE_ACTIVE||status==Call.STATE_HOLDING||start>0)
    connected.put(c,elapsedAtConnect(System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime(),start));
  }
+ static String failure(DisconnectCause cause){
+  if(cause==null)return "Call failed";
+  return switch(cause.getCode()){
+   case DisconnectCause.BUSY -> "Line busy";
+   case DisconnectCause.LOCAL,DisconnectCause.CANCELED -> "";
+   case DisconnectCause.REMOTE -> "No answer";
+   case DisconnectCause.RESTRICTED -> "Call restricted";
+   default -> cause.getLabel()!=null&&!cause.getLabel().toString().isBlank()?cause.getLabel().toString():"Call failed";
+  };
+ }
  void showEnd(Call previous,NotificationManager nm){
   long now=android.os.SystemClock.elapsedRealtime();
   String duration=CallAlerts.talkTime(now-connected.getOrDefault(previous,now));
+  String status=connected.containsKey(previous)?"Call ended · "+duration:failure(previous.getDetails().getDisconnectCause());
+  if(status.isBlank())return;
   var screen=Phone.visible;
   if(screen!=null&&screen.ui.active&&!screen.isFinishing()&&!screen.isDestroyed()){
-   screen.callEnded(duration);
+   screen.callEnded(status);
   }else try{
-   if(CallAlerts.alertsPref(this))nm.notify(CallAlerts.ENDED,CallAlerts.ended(this,duration));
+   if(CallAlerts.alertsPref(this))nm.notify(CallAlerts.ENDED,CallAlerts.ended(this,duration,status));
   }catch(SecurityException|IllegalArgumentException ignored){}
  }
  @Override public void onBringToForeground(boolean showDialpad){
@@ -405,7 +417,7 @@ public class Telecom extends InCallService {
   if(primary==null){
    nm.cancel(CallAlerts.RINGING);
    nm.cancel(CallAlerts.ACTIVE);
-   if(previous!=null&&instance==this&&connected.containsKey(previous))showEnd(previous,nm);
+   if(previous!=null&&instance==this&&(connected.containsKey(previous)||previous.getDetails().getCallDirection()==Call.Details.DIRECTION_OUTGOING))showEnd(previous,nm);
   }else{
    boolean ring=state(primary)==Call.STATE_RINGING;
    lookupCaller(primary);

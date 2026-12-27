@@ -20,13 +20,16 @@ public final class CallAlerts extends BroadcastReceiver {
   return String.format(java.util.Locale.ROOT,"%02d:%02d",seconds/60,seconds%60);
  }
  static Notification ended(Context ctx,String duration){
+  return ended(ctx,duration,"Call ended · "+duration);
+ }
+ static Notification ended(Context ctx,String duration,String status){
   var b=new Notification.Builder(ctx,"ongoing").setSmallIcon(android.R.drawable.sym_action_call)
-    .setContentTitle("Call ended · "+duration).setContentText("Total talk time · "+duration)
+    .setContentTitle(status).setContentText(status.startsWith("Call ended · ")?"Total talk time · "+duration:null)
     .setCategory(Notification.CATEGORY_CALL).setVisibility(Notification.VISIBILITY_PRIVATE)
     .setOngoing(true).setOnlyAlertOnce(true).setTimeoutAfter(END_MS);
   if(Build.VERSION.SDK_INT>=36&&livePref(ctx)){
    b.getExtras().putBoolean(PROMOTE,true);
-   b.setShortCriticalText(duration);
+   b.setShortCriticalText(status.startsWith("Call ended · ")?duration:status);
   }
   return b.build();
  }

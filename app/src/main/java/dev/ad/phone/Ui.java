@@ -160,9 +160,9 @@ class Ui {
  void showEnd(String duration){
   root.setForeground(null);
   root.removeAllViews();
-  root.setContentDescription("Call ended · "+duration);
+  root.setContentDescription(duration);
   if(root.getBackground() instanceof PosterArt art){
-   art.ended="Call ended · "+duration;
+   art.ended=duration;
    art.invalidateSelf();
   }
  }

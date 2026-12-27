@@ -346,7 +346,8 @@ public class DeviceChecks extends Phone {
   check(alert.getTimeoutAfter()==CallAlerts.END_MS&&alert.extras.getString("android.title").contains("01:03"),"end duration and timeout");
   if(android.os.Build.VERSION.SDK_INT>=36)check(alert.hasPromotableCharacteristics(),"call ended promotion");
   var background=ui.root.getBackground();
-  callEnded("01:03");
+  check(Telecom.failure(new android.telecom.DisconnectCause(android.telecom.DisconnectCause.BUSY)).equals("Line busy"),"busy cause");
+  callEnded("Call ended · 01:03");
   check(ui.root.getChildCount()==0&&ui.root.getBackground()==background&&background instanceof PosterArt art
    &&"Call ended · 01:03".equals(art.ended),"inline end status on original poster");
   Log.i(TAG,"PASS call ended display, elapsed duration and one-second Live Alert");
