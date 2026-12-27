@@ -595,6 +595,16 @@ mod tests {
         assert!(screen.contains("center\t\n") && screen.contains("digit\t1\tkey:1"));
     }
     #[test]
+    fn telecom_keypad_requests_are_idempotent() {
+        let mut m = Model::default();
+        for _ in 0..2 {
+            m.event("showtones");
+            assert!(m.screen("Connected\tAlex\th").contains("Hide\ttones"));
+        }
+        m.event("idle");
+        assert!(m.screen("Connected\tAlex\th").contains("Keypad\ttones"));
+    }
+    #[test]
     fn record_only_on_connected_calls() {
         let mut m = Model::default();
         for mode in ["Incoming call", "Calling…", "On hold", "Choose SIM"] {
