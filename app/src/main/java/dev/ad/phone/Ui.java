@@ -575,6 +575,12 @@ class Ui {
      case "Manage Contacts" -> p.showSheet(new ActionSheet(p,"Manage Contacts",null,List.of(
       ActionSheet.Option.of("View & Edit Contacts",()->p.dispatch("tab:1")),
       ActionSheet.Option.of("New Contact",()->p.editContact("","","")),
+      ActionSheet.Option.of("Groups & Bulk Share",()->ContactLists.open(p,null)),
+      ActionSheet.Option.of("Contact Accounts",()->{
+       try{p.startActivity(new android.content.Intent(android.provider.Settings.ACTION_SYNC_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_AUTHORITIES,new String[]{android.provider.ContactsContract.AUTHORITY}));}
+       catch(RuntimeException e){p.message("Account settings unavailable");}
+      }),
       ActionSheet.Option.of("Contacts App",()->{
        try{p.startActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN)
         .addCategory(android.content.Intent.CATEGORY_APP_CONTACTS));}

@@ -38,6 +38,10 @@ public final class CardShare extends ContentProvider {
   if(!card)return send.setType("text/plain").putExtra(Intent.EXTRA_TEXT,name.equals(number)?number:name+"\n"+number);
   String text="BEGIN:VCARD\r\nVERSION:3.0\r\n"+fold("FN:"+escape(name))+fold("N:"+escape(name)+";;;;")+
     fold("TEL;TYPE=VOICE:"+escape(number))+"END:VCARD\r\n";
+  return export(c,text);
+ }
+ static Intent export(Context c,String text)throws IOException{
+  Intent send=new Intent(Intent.ACTION_SEND);
   File dir=directory(c);dir.mkdirs();expire(c);
   String token=UUID.randomUUID().toString();
   try(var out=new FileOutputStream(new File(dir,token))){
