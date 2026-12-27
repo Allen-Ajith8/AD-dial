@@ -67,6 +67,9 @@ public class Telecom extends InCallService {
   }else try{startActivity(open());}catch(RuntimeException ignored){}
  }
  Call silenced;
+ Call compactAlert;
+ long lastVolumeKey;
+ boolean alertAvailable;
  String ringChannel;
  Call fallbackShown;
  static boolean needsCallScreen(boolean posted,boolean enabled,int importance,boolean locked,boolean full){
@@ -116,11 +119,39 @@ public class Telecom extends InCallService {
   });
  }
  public void onSilenceRinger(){
+  onSilenceRinger(android.view.KeyEvent.KEYCODE_UNKNOWN);
+ }
+ // Newer Telecom implementations can identify the key even when the OS intercepts it.
+ public void onSilenceRinger(int keyCode){
   if(primary==null||state(primary)!=Call.STATE_RINGING)return;
+  if(keyCode==android.view.KeyEvent.KEYCODE_UNKNOWN&&Phone.visible!=null){
+   Call expected=primary;
+   long token=id;
+   silence(false);
+   handler.postDelayed(()->{
+    if(primary==expected&&token==id&&state(expected)==Call.STATE_RINGING&&
+       android.os.SystemClock.uptimeMillis()-lastVolumeKey>500)applySilence(keyCode);
+   },160);
+   return;
+  }
+  applySilence(keyCode);
+ }
+ void applySilence(int keyCode){
+  if(keyCode==android.view.KeyEvent.KEYCODE_VOLUME_UP||keyCode==android.view.KeyEvent.KEYCODE_VOLUME_DOWN||
+     keyCode==android.view.KeyEvent.KEYCODE_VOLUME_MUTE)lastVolumeKey=android.os.SystemClock.uptimeMillis();
+  boolean minimize=Phone.minimizeKey(CallFilter.prefs(this),keyCode);
+  Phone screen=Phone.visible;
+  if(screen!=null&&screen.ui.active)screen.silenceIncoming(this,primary,minimize);
+  else silence(minimize);
+ }
+ boolean silence(boolean minimize){
+  if(primary==null||state(primary)!=Call.STATE_RINGING)return false;
   silenced=primary;
   ringer.stop();
-  getSystemService(NotificationManager.class).cancel(CallAlerts.RINGING);
+  if(minimize)compactAlert=primary;
   refresh();
+  if(minimize&&!alertAvailable)compactAlert=null;
+  return minimize&&alertAvailable;
  }
  boolean shouldRing(){
   if(primary==null||state(primary)!=Call.STATE_RINGING)return false;
@@ -441,6 +472,8 @@ public class Telecom extends InCallService {
   if(next!=primary){
    ringer.stop();
    fallbackShown=null;
+   compactAlert=null;
+   lastVolumeKey=0;
    nm.cancel(CallAlerts.RINGING);
    ringChannel=null;silenced=null;
    id=System.nanoTime();Core.event("idle");
@@ -468,7 +501,8 @@ public class Telecom extends InCallService {
    boolean locked=getSystemService(KeyguardManager.class).isKeyguardLocked()||
      !getSystemService(PowerManager.class).isInteractive();
    var settings=nm.getNotificationChannel(channel);
-   boolean full=ring&&locked&&nm.canUseFullScreenIntent()&&CallAlerts.fullPref(this);
+   boolean compact=ring&&compactAlert==primary;
+   boolean full=ring&&!compact&&locked&&nm.canUseFullScreenIntent()&&CallAlerts.fullPref(this);
    boolean posted=false;
    try{
     nm.notify(ring?CallAlerts.RINGING:CallAlerts.ACTIVE,
@@ -482,7 +516,8 @@ public class Telecom extends InCallService {
      posted=true;
     }catch(RuntimeException ignored){}
    }
-   if(ring&&fallbackShown!=primary&&needsCallScreen(posted,nm.areNotificationsEnabled(),
+   alertAvailable=ring&&posted&&nm.areNotificationsEnabled()&&settings!=null&&settings.getImportance()>NotificationManager.IMPORTANCE_NONE;
+   if(ring&&!(compact&&alertAvailable)&&fallbackShown!=primary&&needsCallScreen(posted,nm.areNotificationsEnabled(),
       settings==null?NotificationManager.IMPORTANCE_NONE:settings.getImportance(),locked&&CallAlerts.fullPref(this),full)){
     fallbackShown=primary;
     if(Phone.visible==null)try{startActivity(open());}

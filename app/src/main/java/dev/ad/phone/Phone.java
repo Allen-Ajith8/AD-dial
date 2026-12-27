@@ -521,15 +521,30 @@ public class Phone extends Activity {
    }else if(t!=null)t.act(cmd);
   }catch(RuntimeException ex){message("Action unavailable. Check phone permissions and SIM status.");}
  }
+ static boolean minimizeKey(SharedPreferences prefs,int code){
+  return switch(code){
+   case KeyEvent.KEYCODE_VOLUME_UP -> prefs.getBoolean("minimizeUp",false);
+   case KeyEvent.KEYCODE_VOLUME_DOWN -> prefs.getBoolean("minimizeDown",true);
+   case KeyEvent.KEYCODE_VOLUME_MUTE -> true;
+   case KeyEvent.KEYCODE_UNKNOWN -> prefs.getBoolean("minimizeSystem",true);
+   default -> false;
+  };
+ }
+ void silenceIncoming(Telecom service,Call call,boolean minimize){
+  if(service==null||service!=Telecom.instance||call==null||service.primary!=call||Telecom.state(call)!=Call.STATE_RINGING)return;
+  if(service.silence(minimize)){
+   if(!moveTaskToBack(true))finish();
+  }else if(minimize)message("Allow incoming call notifications to minimize calls.");
+ }
  @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
   int code=event.getKeyCode();
-  if(event.getAction()==android.view.KeyEvent.ACTION_DOWN&&
-     (code==android.view.KeyEvent.KEYCODE_VOLUME_UP||
+  if(code==android.view.KeyEvent.KEYCODE_VOLUME_UP||
       code==android.view.KeyEvent.KEYCODE_VOLUME_DOWN||
-      code==android.view.KeyEvent.KEYCODE_VOLUME_MUTE)){
+      code==android.view.KeyEvent.KEYCODE_VOLUME_MUTE){
    Telecom t=Telecom.instance;
-   if(t!=null&&t.primary!=null&&Telecom.state(t.primary)==Call.STATE_RINGING&&t.silenced!=t.primary){
-    t.onSilenceRinger();
+   if(t!=null&&t.primary!=null&&Telecom.state(t.primary)==Call.STATE_RINGING){
+    if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)
+     t.applySilence(code);
     return true;
    }
   }

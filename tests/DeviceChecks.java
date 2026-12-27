@@ -229,6 +229,7 @@ public class DeviceChecks extends Phone {
   var slider=new ArrayList<android.view.View>();
   ui.root.findViewsWithText(slider,"slide to answer",android.view.View.FIND_VIEWS_WITH_TEXT);
   check(slider.size()==1,"single incoming call slider");
+  find(ui.root,"Silence");
   Log.i(TAG,"PASS incoming call slider in full-screen dialer");
   check(!Telecom.readyToAnswer(4,false)&&Telecom.readyToAnswer(3,false),"wait for hold");
   check(!Telecom.readyToAnswer(3,true)&&!Telecom.readyToAnswer(10,true)&&Telecom.readyToAnswer(7,true),"wait for disconnect");
@@ -443,6 +444,21 @@ public class DeviceChecks extends Phone {
   check(SpeedDial.number(this,2).isBlank(),"clear speed number");
   Log.i(TAG,"PASS speed dial grid, storage and removal");
   s.navigate("Answer & End Calls");
+  find(s.body,"Volume Up");find(s.body,"Volume Down");
+  find(s.body,"Silence only");find(s.body,"Silence & minimize");
+  int up=android.view.KeyEvent.KEYCODE_VOLUME_UP,down=android.view.KeyEvent.KEYCODE_VOLUME_DOWN;
+  try{
+   android.telecom.InCallService.class.getMethod("onSilenceRinger",int.class);
+   Log.i(TAG,"Key-specific Telecom silence available");
+  }catch(NoSuchMethodException e){Log.i(TAG,"Key-specific Telecom silence unavailable");}
+  check(Phone.minimizeKey(prefs,0)&&!Phone.minimizeKey(prefs,android.view.KeyEvent.KEYCODE_POWER),"system silence fallback");
+  prefs.edit().putBoolean("minimizeSystem",false).apply();
+  check(!Phone.minimizeKey(prefs,0),"system silence configurable");
+  check(!Phone.minimizeKey(prefs,up)&&Phone.minimizeKey(prefs,down)&&Phone.minimizeKey(prefs,android.view.KeyEvent.KEYCODE_VOLUME_MUTE),"incoming key defaults");
+  prefs.edit().putBoolean("minimizeUp",true).putBoolean("minimizeDown",false).apply();
+  check(Phone.minimizeKey(prefs,up)&&!Phone.minimizeKey(prefs,down),"swapped key mappings");
+  prefs.edit().remove("minimizeUp").remove("minimizeDown").apply();
+  Log.i(TAG,"PASS incoming volume key defaults and swapped mappings");
   for(String label:List.of("Vibrate on answer and end","Post-call shortcuts","Vibrate each minute","Default to speaker","Auto-answer on external audio","Lift to ear to answer")){
    var control=(android.widget.Switch)find(s.body,label);
    check(!control.isChecked(),"default off "+label);control.performClick();check(control.isChecked(),label);

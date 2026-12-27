@@ -100,6 +100,13 @@ final class Glyph extends Drawable {
     c.drawPath(tail,ink);
     break;
    }
+   case "silence":{
+    ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(1.9f);
+    Path bell=new Path();bell.moveTo(9,5);bell.cubicTo(13,2,18,6,18,11);bell.lineTo(18,14);
+    bell.moveTo(6.2f,8.5f);bell.lineTo(6,13);bell.lineTo(4,17);bell.lineTo(15,17);
+    c.drawPath(bell,ink);c.drawArc(10,18,14,21,0,180,false,ink);
+    c.drawLine(3,3,21,21,ink);break;
+   }
    case "remind":{
     ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(2.1f);
     c.drawCircle(12f,13.2f,7.3f,ink);

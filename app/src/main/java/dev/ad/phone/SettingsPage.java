@@ -72,6 +72,14 @@ final class SettingsPage extends Dialog {
    catch(ActivityNotFoundException|SecurityException ignored){}
   p.message("These settings aren’t available on this phone.");
  }
+ void volumeButton(LinearLayout card,String title,int code,String key){
+  boolean minimize=Phone.minimizeKey(prefs(),code);
+  if(card.getChildCount()>0)card.addView(divider());
+  addRow(card,title,minimize?"Silence & minimize":"Silence only",true,true,v->
+   showPopup(v,List.of(
+    new PopItem("Silence only",!minimize,()->{prefs().edit().putBoolean(key,false).apply();rebuild();}),
+    new PopItem("Silence & minimize",minimize,()->{prefs().edit().putBoolean(key,true).apply();rebuild();}))));
+ }
  void toggle(LinearLayout c,String label,String key){
   if(c.getChildCount()>0)c.addView(divider());
   var sw=new android.widget.Switch(p);
@@ -165,6 +173,12 @@ final class SettingsPage extends Dialog {
   }
   if(screen.equals("Speed Dial")){SpeedDial.grid(this);return;}
   if(screen.equals("Answer & End Calls")){
+   var buttons=group("INCOMING CALLS");
+   volumeButton(buttons,"Volume Up",android.view.KeyEvent.KEYCODE_VOLUME_UP,"minimizeUp");
+   volumeButton(buttons,"Volume Down",android.view.KeyEvent.KEYCODE_VOLUME_DOWN,"minimizeDown");
+   volumeButton(buttons,"System silence",android.view.KeyEvent.KEYCODE_UNKNOWN,"minimizeSystem");
+   hint("Silence only keeps the answer slider visible. Silence & minimize moves the call to Live Alerts or the notification shade. You can still answer or decline.");
+   hint("System silence applies when Android silences a call without telling AD Phone which key was pressed.");
    var sound=group("CALL FEEDBACK");
    toggle(sound,"Vibrate on answer and end","vibrate");
    toggle(sound,"Post-call shortcuts","followUp");

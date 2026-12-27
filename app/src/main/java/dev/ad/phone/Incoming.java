@@ -29,15 +29,19 @@ final class Incoming {
    return;
   }
   LinearLayout actions=new LinearLayout(p);actions.setGravity(17);
-  for(String action:new String[]{"remind","message"}){
-   String text=action.equals("remind")?"Remind Me":"Message";
+  for(String action:new String[]{"remind","silence","message"}){
+   String text=action.equals("remind")?"Remind Me":action.equals("silence")?"Silence":"Message";
    var item=new LinearLayout(p);item.setOrientation(1);item.setGravity(17);
    var icon=u.image(action,null,23,Color.WHITE);icon.setBackground(u.glass(0x483c485f));
    item.addView(icon,u.dp(48),u.dp(48));item.addView(u.label(text,13,Color.WHITE),-1,u.dp(28));
    if(action.equals("message")&&number.isEmpty()&&call!=null)item.setAlpha(.45f);
    else{
     Motion.attachButton(item,icon,0.88f,u.dp(48));
-    item.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.dispatch(action);});
+    item.setOnClickListener(v->{
+     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+     if(action.equals("silence"))p.silenceIncoming(service,call,true);
+     else p.dispatch(action);
+    });
    }
    actions.addView(item,new LinearLayout.LayoutParams(0,-2,1));
   }
