@@ -307,6 +307,9 @@ final class SettingsPage extends Dialog {
      catch(RuntimeException e){p.message("App settings unavailable");}
     });
    }
+   var online=group("OPTIONAL ONLINE LOOKUP");
+   link(online,CallerDirectory.endpoint(p).isEmpty()?"Caller directory · Off":"Caller directory · On",()->CallerDirectory.setup(this));
+   hint("Off by default. Requires a compatible HTTPS provider. Only unsaved Indian incoming numbers are eligible.");
    var files=group("SETTINGS BACKUP");
    link(files,"Export preferences",()->PreferencesFile.pick(p,true));
    link(files,"Restore preferences",()->PreferencesFile.pick(p,false));
@@ -354,7 +357,7 @@ final class SettingsPage extends Dialog {
   soundsCard.addView(divider());
   addRow(soundsCard, "Caller ID", "30-day cache", true, true, () ->
     p.showSheet(new ActionSheet(p,
-      "AD Phone remembers carrier names for Indian numbers for 30 days on this phone. Names can be inaccurate. Online searches are manual.",
+      "AD Phone remembers carrier names for Indian numbers for 30 days on this phone. Names can be inaccurate. Online sharing is optional in Privacy.",
       null,
       List.of(ActionSheet.Option.destructive("Clear remembered names", () -> {
        CallerNames.prefs(p).edit().clear().apply();

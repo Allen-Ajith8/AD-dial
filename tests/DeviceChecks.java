@@ -167,6 +167,10 @@ public class DeviceChecks extends Phone {
   Log.i(TAG,"PASS hold and resume capability gates");
  }
  void callerId(){
+  check(CallerDirectory.endpoint(this).isBlank()&&!CallerDirectory.valid("http://directory.example")&&
+   !CallerDirectory.valid("https://user@directory.example")&&CallerDirectory.valid("https://directory.example/check"),"private default");
+  try{check(CallerDirectory.parse("{\"spam\":true}").equals("Possible spam"),"directory label");}
+  catch(Exception e){throw new AssertionError(e);}
   String number="+91 98765-43210",key=CallerNames.key(number,false);
   check(key.equals("+919876543210")&&key.equals(CallerNames.key("09876543210",true))
     &&key.equals(CallerNames.key("00919876543210",false)),"Indian number variants");

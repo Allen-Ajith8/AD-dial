@@ -84,16 +84,18 @@ public class Telecom extends InCallService {
    CallerNames.remember(CallerNames.prefs(this),key,name,System.currentTimeMillis());
   }
  }
+ final Map<Call,String> directoryNames=new IdentityHashMap<>();
  void lookupCaller(Call call){
   String n=number(call);
   if(n.equals(lookupNumbers.get(call)))return;
-  lookupNumbers.put(call,n);contactNames.remove(call);
+  directoryNames.remove(call);lookupNumbers.put(call,n);contactNames.remove(call);
   String known=call.getDetails().getContactDisplayName();
   if(n.isBlank()||(known!=null&&!known.isBlank()))return;
   Directory.worker.execute(()->{
    var uri=Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI,Uri.encode(n));
    try(var c=getContentResolver().query(uri,new String[]{PhoneLookup.DISPLAY_NAME},null,null,null)){
-    if(c==null||!c.moveToFirst())return;
+    if(c==null)return;
+    if(!c.moveToFirst()){handler.post(()->CallerDirectory.lookup(this,call,n));return;}
     String display=c.getString(0);
     if(display==null||display.isBlank())return;
     handler.post(()->{
@@ -241,7 +243,7 @@ public class Telecom extends InCallService {
   live.remove(c);
   filter.pending.remove(c);
   waits.remove(c);
-  lookupNumbers.remove(c);contactNames.remove(c);
+  directoryNames.remove(c);lookupNumbers.remove(c);contactNames.remove(c);
   networkKeys.remove(c);networkNames.remove(c);
   c.unregisterCallback(cb);
   refresh();
@@ -361,6 +363,7 @@ public class Telecom extends InCallService {
    if(!display.isBlank())return display;
   }
   if(presentation!=TelecomManager.PRESENTATION_RESTRICTED){
+   if(directoryNames.containsKey(c)&&!CallerDirectory.endpoint(this).isEmpty())return directoryNames.get(c);
    String cached=CallerNames.cached(CallerNames.prefs(this),CallerNames.key(number(c),CallerNames.india(this)),System.currentTimeMillis());
    if(!cached.isBlank())return cached;
   }
