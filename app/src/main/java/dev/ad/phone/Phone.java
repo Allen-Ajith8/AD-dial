@@ -409,6 +409,7 @@ public class Phone extends Activity {
      if(t==null||t.primary==null)return;
      Call selected=t.primary;
      List<ActionSheet.Option> options=new ArrayList<>();
+     if(!selected.getChildren().isEmpty())options.add(ActionSheet.Option.of("Participants",()->Participants.show(this,t,selected)));
      if(t.canAdd())options.add(ActionSheet.Option.of("Add Call",()->beginAdd(t,selected)));
      Call other=t.held();
      if(t.canSwap())options.add(ActionSheet.Option.of("Swap",()->{if(t.primary==selected&&t.held()==other)t.act("swap");}));

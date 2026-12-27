@@ -61,7 +61,7 @@ final class ActionSheet extends Dialog {
   sheet.setOrientation(LinearLayout.VERTICAL);
   sheet.setAlpha(0f);
   sheet.setOnApplyWindowInsetsListener((v, insets) -> {
-   var in = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+   var in = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
    v.setPadding(in.left + u.dp(12), in.top + u.dp(12), in.right + u.dp(12), in.bottom + u.dp(10));
    return insets;
   });
@@ -110,7 +110,9 @@ final class ActionSheet extends Dialog {
    hasContent = true;
   }
 
-  sheet.addView(card, new LinearLayout.LayoutParams(-1, -2));
+  var scroll=new android.widget.ScrollView(phone);
+  scroll.addView(card,-1,-2);
+  sheet.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1));
 
   TextView cancel = u.label("Cancel", 18, u.blue);
   cancel.setGravity(Gravity.CENTER);
