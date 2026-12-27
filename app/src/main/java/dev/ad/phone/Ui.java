@@ -850,11 +850,7 @@ class Ui {
    }
    return r;
   }
-  var order=p.getSharedPreferences("favorites",0);
-  var cells=new ArrayList<>(Arrays.asList(line.split("\\|")));
-  cells.remove("favorites");
-  cells.sort(Comparator.comparingInt(cell->order.getInt(cell,Integer.MAX_VALUE)));
-  for(String cell:cells){
+  for(String cell:line.split("\\|")){
    var f=cell.split("\t",-1);
    String kind=f[0],text=f[1],action=f.length>2?f[2]:"";
    var v=label(text,17,white);View control=v;
