@@ -1,4 +1,4 @@
-param([switch]$DeviceChecks,[switch]$Release,[string]$AppLabel='AD Phone')
+param([switch]$DeviceChecks,[switch]$Release)
 if($DeviceChecks -and $Release){throw 'Device checks use a separate debug package'}
 if($Release -and (!$env:AD_KEYSTORE -or !$env:AD_ALIAS -or !$env:AD_STORE_PASS -or !$env:AD_KEY_PASS)){
  throw 'Set AD_KEYSTORE, AD_ALIAS, AD_STORE_PASS and AD_KEY_PASS for a release build'
@@ -27,12 +27,6 @@ New-Item -ItemType Directory -Force "$dest/classes","$dest/dex" | Out-Null
 . ./vendor/runtime.ps1
 & "$bt\aapt2.exe" compile --dir app/src/main/res -o "$dest/resources.zip"
 & "$bt\aapt2.exe" link "$dest/resources.zip" -0 tflite -A app/src/main/assets @fixtures -I $android --manifest $manifest -o "$dest/base.apk" --min-sdk-version 34 --target-sdk-version 35 --version-code 2 --version-name 0.2.0
-if($AppLabel -ne 'AD Phone'){
- $labelXml="$dest/app-label.xml"
- Set-Content -LiteralPath $labelXml -Value "<manifest package=`"dev.ad.phone`" xmlns:android=`"http://schemas.android.com/apk/res/android`"><application android:label=`"$([System.Security.SecurityElement]::Escape($AppLabel))`"/></manifest>" -Encoding utf8
- & "$bt\aapt2.exe" link "$dest/resources.zip" -0 tflite -A app/src/main/assets @fixtures -I $android --manifest $labelXml -o "$dest/labeled.apk" --min-sdk-version 34 --target-sdk-version 35 --version-code 2 --version-name 0.2.0
- Move-Item -LiteralPath "$dest/labeled.apk" -Destination "$dest/base.apk" -Force
-}
 javac -encoding UTF-8 -source 17 -target 17 -classpath "$android;$($deps -join ';')" -d "$dest/classes" @sources
 jar cf "$dest/code.jar" -C "$dest/classes" .
 java -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --min-api 34 --lib $android --output "$dest/dex" "$dest/code.jar" @deps
