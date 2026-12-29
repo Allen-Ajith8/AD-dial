@@ -17,6 +17,7 @@ final class PosterStudio extends Dialog {
  final Posters.Photo original;
  float lastX,lastY;
  boolean dragging;
+ Dialog full;
 
  PosterStudio(Phone phone,String key,String name,Posters.Photo photo,boolean fresh){
   super(phone,android.R.style.Theme_Material_NoActionBar);
@@ -42,8 +43,18 @@ final class PosterStudio extends Dialog {
   art.textPos=fresh?Posters.DEFAULT_TEXT_POS:prefs.getFloat("textPos:"+id,Posters.DEFAULT_TEXT_POS);
   art.textSize=fresh?Posters.DEFAULT_TEXT_SIZE:prefs.getFloat("textSize:"+id,Posters.DEFAULT_TEXT_SIZE);
   art.textSpacing=fresh?Posters.DEFAULT_TEXT_SPACING:prefs.getFloat("textSpacing:"+id,Posters.DEFAULT_TEXT_SPACING);
-  preview=new View(p);
-  preview.setBackground(art);
+  preview=new View(p){
+   protected boolean verifyDrawable(android.graphics.drawable.Drawable d){return d==art||super.verifyDrawable(d);}
+   protected void onDraw(Canvas canvas){
+    Rect size=callSize();
+    int saved=canvas.save();
+    canvas.scale((float)getWidth()/size.width(),(float)getHeight()/size.height());
+    art.setBounds(size);
+    art.draw(canvas);
+    canvas.restoreToCount(saved);
+   }
+  };
+  art.setCallback(preview);
   preview.setOutlineProvider(new ViewOutlineProvider(){
    public void getOutline(View v,Outline outline){outline.setRoundRect(0,0,v.getWidth(),v.getHeight(),u.dp(25));}
   });
@@ -51,8 +62,8 @@ final class PosterStudio extends Dialog {
   var stage=new FrameLayout(p);
   stage.addView(preview,new FrameLayout.LayoutParams(1,1,Gravity.CENTER));
   stage.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-   var bounds=p.getWindowManager().getCurrentWindowMetrics().getBounds();
-   float ratio=(float)Math.min(bounds.width(),bounds.height())/Math.max(bounds.width(),bounds.height());
+   var bounds=callSize();
+   float ratio=(float)bounds.width()/bounds.height();
    int h=Math.max(1,Math.min(b-t-u.dp(12),Math.round((r-l)/ratio)));
    var lp=preview.getLayoutParams();int w=Math.round(h*ratio);
    if(lp.width!=w||lp.height!=h){lp.width=w;lp.height=h;preview.setLayoutParams(lp);}
@@ -63,7 +74,10 @@ final class PosterStudio extends Dialog {
   if(photo!=null){
    preview.setContentDescription("Drag or pinch to frame photo");
    gestures();
-   root.addView(u.label("Pinch to zoom · Drag to move",14,0xffbfbfc8),-1,u.dp(24));
+   var tools=new LinearLayout(p);tools.setGravity(Gravity.CENTER_VERTICAL);
+   tools.addView(u.label("Pinch to zoom · Drag to move",13,0xffbfbfc8),new LinearLayout.LayoutParams(0,-2,1));
+   tools.addView(button("Preview",0x32ffffff,this::showPreview),u.dp(92),u.dp(40));
+   root.addView(tools,-1,u.dp(46));
 
    var tabRow=new LinearLayout(p);tabRow.setOrientation(LinearLayout.HORIZONTAL);
    tabRow.setGravity(Gravity.CENTER);tabRow.setBackground(u.rounded(0x22ffffff,18));
@@ -262,6 +276,45 @@ final class PosterStudio extends Dialog {
   }
   root.addView(footer,-1,u.dp(58));
   setContentView(root);
+ }
+ Rect callSize(){
+  int w=u.root.getWidth(),h=u.root.getHeight();
+  if(w>0&&h>0)return new Rect(0,0,w,h);
+  var bounds=p.getWindowManager().getCurrentWindowMetrics().getBounds();
+  return new Rect(0,0,bounds.width(),bounds.height());
+ }
+ LinearLayout callPreview(){
+  var screen=new LinearLayout(p);
+  screen.setOrientation(LinearLayout.VERTICAL);
+  screen.setForceDarkAllowed(false);
+  screen.setPadding(u.root.getPaddingLeft(),u.root.getPaddingTop(),u.root.getPaddingRight(),u.root.getPaddingBottom());
+  var poster=new PosterArt(art.name,true);
+  poster.apply(new CallPosters.Result(art.photo,art.depth,art.depthMode,art.depthCut,art.textPos,art.textSize,art.textSpacing));
+  screen.setBackground(poster);
+  Incoming.preview(u,screen);
+  return screen;
+ }
+ void showPreview(){
+  if(full!=null&&full.isShowing())return;
+  var dialog=new Dialog(p,android.R.style.Theme_Material_NoActionBar);
+  full=dialog;
+  var screen=callPreview();
+  screen.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+  var frame=new FrameLayout(p);
+  frame.addView(screen,-1,-1);
+  var close=new View(p);
+  close.setContentDescription("Close incoming call preview");
+  close.setOnClickListener(v->dialog.dismiss());
+  frame.addView(close,-1,-1);
+  dialog.setContentView(frame);
+  dialog.getWindow().setDecorFitsSystemWindows(false);
+  dialog.getWindow().setLayout(-1,-1);
+  dialog.show();
+  p.message("Incoming call preview · Tap anywhere to edit");
+ }
+ @Override public void dismiss(){
+  if(full!=null)full.dismiss();
+  super.dismiss();
  }
  TextView stepButton(String symbol,Runnable action){
   var b=u.label(symbol,18,Color.WHITE);

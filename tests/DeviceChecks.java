@@ -324,6 +324,22 @@ public class DeviceChecks extends Phone {
   down.recycle();drag.recycle();
   var crop=studio.crop();
   check(crop.cx()<.5f&&crop.cy()<.5f,"pan");
+  for(int y=0;y<480;y++)for(int x=0;x<320;x++)
+   b.setPixel(x,y,android.graphics.Color.rgb(x%256,y%256,(x+y)%256));
+  var screen=studio.callPreview();
+  var sliderLabels=new java.util.ArrayList<android.view.View>();
+  screen.findViewsWithText(sliderLabels,"slide to answer",android.view.View.FIND_VIEWS_WITH_TEXT);
+  check(sliderLabels.size()==1&&!find(screen,"Silence").isClickable(),"inert incoming preview");
+  var expected=new PosterArt("Alex",true,true,false);
+  expected.apply(CallPosters.result(this,"sample",photo.frame(crop)));
+  var actual=screen.getBackground();
+  expected.setBounds(0,0,632,1390);
+  actual.setBounds(expected.getBounds());
+  var live=android.graphics.Bitmap.createBitmap(632,1390,android.graphics.Bitmap.Config.ARGB_8888);
+  var draft=android.graphics.Bitmap.createBitmap(632,1390,android.graphics.Bitmap.Config.ARGB_8888);
+  expected.draw(new android.graphics.Canvas(live));
+  actual.draw(new android.graphics.Canvas(draft));
+  check(live.sameAs(draft),"incoming preview matches panned and zoomed call poster");
   var edge=crop.move(b,200,420,10,100,210,5000,-5000);
   check(edge.zoom()==5&&edge.bounds(b,200,420).contains(0,0,200,420),"coverage");
   studio.art.setBounds(0,0,200,420);

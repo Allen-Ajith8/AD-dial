@@ -28,6 +28,16 @@ final class Incoming {
    u.root.addView(new Space(p),-1,u.dp(32));
    return;
   }
+  controls(u,u.root,service,call,number,false);
+ }
+
+ static void preview(Ui u,LinearLayout root){
+  root.addView(new Space(u.p),new LinearLayout.LayoutParams(-1,0,1));
+  controls(u,root,null,null,"",true);
+ }
+
+ private static void controls(Ui u,LinearLayout root,Telecom service,Call call,String number,boolean preview){
+  Phone p=u.p;
   LinearLayout actions=new LinearLayout(p);actions.setGravity(17);
   for(String action:new String[]{"remind","silence","message"}){
    String text=action.equals("remind")?"Remind Me":action.equals("silence")?"Silence":"Message";
@@ -35,7 +45,7 @@ final class Incoming {
    var icon=u.image(action,null,23,Color.WHITE);icon.setBackground(u.glass(0x483c485f));
    item.addView(icon,u.dp(48),u.dp(48));item.addView(u.label(text,13,Color.WHITE),-1,u.dp(28));
    if(action.equals("message")&&number.isEmpty()&&call!=null)item.setAlpha(.45f);
-   else{
+   else if(!preview){
     Motion.attachButton(item,icon,0.88f,u.dp(48));
     item.setOnClickListener(v->{
      v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -45,7 +55,7 @@ final class Incoming {
    }
    actions.addView(item,new LinearLayout.LayoutParams(0,-2,1));
   }
-  u.root.addView(actions,-1,-2);
+  root.addView(actions,-1,-2);
   FrameLayout track=new FrameLayout(p);
   track.setBackground(u.glass(0x454c5570));
   var caption=u.label("slide to answer",19,Color.WHITE);
@@ -72,13 +82,13 @@ final class Incoming {
   var lp=new FrameLayout.LayoutParams(u.dp(60),u.dp(60),Gravity.LEFT|Gravity.CENTER_VERTICAL);
   lp.leftMargin=u.dp(5);track.addView(handle,lp);
   track.setContentDescription("Answer call");track.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-  track.setFocusable(true);
-  installGestures(track,handle,caption,action->{
+  track.setFocusable(!preview);
+  if(!preview)installGestures(track,handle,caption,action->{
    if(service!=null&&service==Telecom.instance&&service.primary==call&&call!=null&&Telecom.state(call)==Call.STATE_RINGING)p.dispatch(action);
   });
   var row=new LinearLayout.LayoutParams(-1,u.dp(70));row.setMargins(u.dp(5),u.dp(28),u.dp(5),u.dp(12));
-  u.root.addView(track,row);
-  u.root.addView(new Space(p),-1,u.dp(48));
+  root.addView(track,row);
+  root.addView(new Space(p),-1,u.dp(48));
  }
 
  static void choice(Ui u,LinearLayout box,String text,String command,int color,Telecom service,Call call){
