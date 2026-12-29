@@ -34,13 +34,22 @@ record PosterCrop(float zoom,float cx,float cy) {
   edit.apply();
  }
  static void show(ImageView v,Posters.Photo photo){
+  show(v,photo,null);
+ }
+ static void show(ImageView v,Posters.Photo photo,android.view.View callRoot){
   v.setScaleType(ImageView.ScaleType.MATRIX);
   Bitmap b=photo.image();
   v.setImageBitmap(b);
   v.post(()->{
-   if(v.getWidth()==0||v.getHeight()==0||v.getDrawable()==null)return;
+   if(v.getWidth()==0||v.getHeight()==0||!(v.getDrawable() instanceof android.graphics.drawable.BitmapDrawable image)||image.getBitmap()!=b)return;
    var d=v.getDrawable();
-   RectF dst=(photo.crop()==null?CENTER:photo.crop()).bounds(b,v.getWidth(),v.getHeight());
+   float w=v.getWidth(),h=v.getHeight();
+   // A short contact banner is a slice of the phone poster. Keep the avatar independent.
+   float frameH=callRoot!=null&&callRoot.getWidth()>0?Math.max(h,w*callRoot.getHeight()/callRoot.getWidth()):h;
+   var crop=photo.crop()==null?CENTER:photo.crop();
+   RectF dst=crop.bounds(b,w,frameH);
+   float focus=dst.top+crop.cy()*dst.height();
+   dst.offset(0,-clamp(focus-h/2,0,frameH-h));
    Matrix matrix=new Matrix();
    matrix.setRectToRect(new RectF(0,0,d.getIntrinsicWidth(),d.getIntrinsicHeight()),dst,Matrix.ScaleToFit.FILL);
    v.setImageMatrix(matrix);

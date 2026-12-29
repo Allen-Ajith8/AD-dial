@@ -276,7 +276,7 @@ final class ContactDetails extends Dialog {
    body.addView(u.avatar(name,112),0,new LinearLayout.LayoutParams(u.dp(112),u.dp(112)));
    return;
   }
-  PosterCrop.show(posterImg,photo);
+  PosterCrop.show(posterImg,photo,u.root);
   Motion.alphaSpring(posterHero).to(1f,260f,0.95f);
   title.setTextColor(Color.WHITE);title.setShadowLayer(u.dp(6),0,u.dp(2),0x88000000);
   var img=new ImageView(p);
