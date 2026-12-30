@@ -3,7 +3,9 @@ package dev.ad.phone;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
+import android.provider.ContactsContract.CommonDataKinds.Phone;
 import android.provider.ContactsContract.RawContacts;
+import android.telephony.PhoneNumberUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.widget.CheckBox;
@@ -31,20 +33,91 @@ final class ContactAccounts {
   return !hidden(ctx).isEmpty();
  }
 
+ static String primaryKey(Context ctx) {
+  return prefs(ctx).getString("primary", "");
+ }
+
+ static boolean hasPrimary(Context ctx) {
+  return !primaryKey(ctx).isEmpty();
+ }
+
+ static String accountKey(String type, String name) {
+  if (name == null || name.isBlank() || type == null || type.isBlank()) return LOCAL_KEY;
+  return type + "|" + name;
+ }
+
+ static boolean isPrimaryAccount(Context ctx, String type, String name) {
+  String p = primaryKey(ctx);
+  return !p.isEmpty() && p.equals(accountKey(type, name));
+ }
+
+ static void setPrimary(Context ctx, String key, Collection<Account> allAccounts) {
+  var edit = prefs(ctx).edit();
+  if (key == null || key.isEmpty()) {
+   edit.remove("primary");
+  } else {
+   edit.putString("primary", key);
+   Set<String> nextHidden = new HashSet<>();
+   for (Account a : allAccounts) {
+    if (!key.equals(a.key())) nextHidden.add(a.key());
+   }
+   if (nextHidden.isEmpty()) edit.remove("hidden");
+   else edit.putStringSet("hidden", nextHidden);
+  }
+  edit.apply();
+ }
+
+ static String primaryNameForNumber(Context ctx, String number) {
+  if (number == null || number.isBlank()) return "";
+  String pk = primaryKey(ctx);
+  if (pk.isEmpty()) return "";
+  String sel;
+  String[] args;
+  if (LOCAL_KEY.equals(pk)) {
+   sel = RawContacts.ACCOUNT_NAME + " IS NULL OR " + RawContacts.ACCOUNT_TYPE + " IS NULL OR "
+     + RawContacts.ACCOUNT_NAME + "='' OR " + RawContacts.ACCOUNT_TYPE + "=''";
+   args = null;
+  } else {
+   int sep = pk.indexOf('|');
+   if (sep <= 0 || sep >= pk.length() - 1) return "";
+   String type = pk.substring(0, sep);
+   String name = pk.substring(sep + 1);
+   sel = RawContacts.ACCOUNT_TYPE + "=? AND " + RawContacts.ACCOUNT_NAME + "=?";
+   args = new String[]{type, name};
+  }
+  try (var c = ctx.getContentResolver().query(
+    Phone.CONTENT_URI,
+    new String[]{Phone.DISPLAY_NAME, Phone.NUMBER},
+    sel, args, null)) {
+   while (c != null && c.moveToNext()) {
+    String disp = c.getString(0);
+    String cand = c.getString(1);
+    if (disp != null && !disp.isBlank() && cand != null && PhoneNumberUtils.compare(ctx, cand, number)) {
+     return disp;
+    }
+   }
+  } catch (RuntimeException ignored) {}
+  return "";
+ }
+
  static String filterSignature(Context ctx) {
+  String pk = primaryKey(ctx);
   Set<String> h = hidden(ctx);
-  if (h.isEmpty()) return "";
+  if (pk.isEmpty() && h.isEmpty()) return "";
   List<String> sorted = new ArrayList<>(h);
   Collections.sort(sorted);
-  return Integer.toHexString(sorted.hashCode()) + ":" + sorted.size();
+  return pk + "#" + Integer.toHexString(sorted.hashCode()) + ":" + sorted.size();
  }
 
  static void setEnabled(Context ctx, String key, boolean enabled) {
   Set<String> next = hidden(ctx);
   if (enabled) next.remove(key);
   else next.add(key);
-  if (next.isEmpty()) prefs(ctx).edit().remove("hidden").apply();
-  else prefs(ctx).edit().putStringSet("hidden", next).apply();
+  var edit = prefs(ctx).edit();
+  if (!enabled && key.equals(primaryKey(ctx))) edit.remove("primary");
+  if (next.isEmpty()) edit.remove("hidden");
+  else edit.putStringSet("hidden", next);
+  edit.apply();
  }
 
  static void setAllEnabled(Context ctx, Collection<Account> accounts, boolean enabled) {
@@ -149,11 +222,17 @@ final class ContactAccounts {
  }
 
  static String summary(Context ctx) {
+  String pk = primaryKey(ctx);
+  if (!pk.isEmpty()) {
+   if (LOCAL_KEY.equals(pk)) return LOCAL_LABEL;
+   int sep = pk.indexOf('|');
+   return sep >= 0 && sep + 1 < pk.length() ? pk.substring(sep + 1) : pk;
+  }
   return isFiltering(ctx) ? "Filtered" : "All";
  }
 
  static void renderScreen(SettingsPage sp) {
-  Phone p = sp.p;
+  dev.ad.phone.Phone p = sp.p;
   Ui u = sp.u;
   if (!p.granted(android.Manifest.permission.READ_CONTACTS)) {
    var card = sp.group("PERMISSIONS");
@@ -173,6 +252,54 @@ final class ContactAccounts {
      sp.hint("No contact accounts found on this phone.");
      return;
     }
+
+    String currentPrimary = primaryKey(p);
+    String primaryLabel = "None (All selected)";
+    if (!currentPrimary.isEmpty()) {
+     for (Account a : accounts) {
+      if (currentPrimary.equals(a.key())) {
+       primaryLabel = a.name();
+       break;
+      }
+     }
+    }
+
+    var primaryCard = sp.group("PRIMARY PHONEBOOK ACCOUNT");
+    var pRow = new LinearLayout(p);
+    pRow.setGravity(Gravity.CENTER_VERTICAL);
+    pRow.setPadding(u.dp(16), u.dp(12), u.dp(14), u.dp(12));
+    Motion.attachRow(pRow, u.highlight, u.dp(18));
+    var pLeft = new LinearLayout(p);
+    pLeft.setOrientation(LinearLayout.VERTICAL);
+    var pTitle = u.label("Primary Account", 16, u.white);
+    pTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    pLeft.addView(pTitle, -1, -2);
+    var pVal = u.label(primaryLabel, 13, currentPrimary.isEmpty() ? u.grey : u.blue);
+    pVal.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    var pvlp = new LinearLayout.LayoutParams(-1, -2);
+    pvlp.topMargin = u.dp(2);
+    pLeft.addView(pVal, pvlp);
+    pRow.addView(pLeft, new LinearLayout.LayoutParams(0, -2, 1));
+    pRow.addView(u.image("next", null, 14, u.grey), u.dp(16), u.dp(20));
+    pRow.setOnClickListener(v -> {
+     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+     List<ActionSheet.Option> opts = new ArrayList<>();
+     opts.add(ActionSheet.Option.of("None (Use checkboxes below)", currentPrimary.isEmpty(), () -> {
+      setPrimary(p, "", accounts);
+      p.reload();
+      sp.rebuild();
+     }));
+     for (Account a : accounts) {
+      opts.add(ActionSheet.Option.of(a.name() + " · " + a.typeLabel(), currentPrimary.equals(a.key()), () -> {
+       setPrimary(p, a.key(), accounts);
+       p.reload();
+       sp.rebuild();
+      }));
+     }
+     p.showSheet(new ActionSheet(p, "Primary Phonebook Account", null, opts));
+    });
+    primaryCard.addView(pRow, -1, -2);
+    sp.hint("Your primary account serves as your dialer phonebook and always wins name conflicts across Recents and Caller ID.");
 
     var card = sp.group("ACCOUNTS");
     TextView[] toggleLabel = new TextView[1];
@@ -202,6 +329,7 @@ final class ContactAccounts {
       boolean anyHidden = false;
       for (Account a : accounts) if (h.contains(a.key())) { anyHidden = true; break; }
       setAllEnabled(p, accounts, anyHidden);
+      if (!anyHidden) prefs(p).edit().remove("primary").apply();
       for (CheckBox cb : boxes) cb.setChecked(anyHidden);
       syncToggle.run();
       p.reload();
@@ -214,6 +342,7 @@ final class ContactAccounts {
     for (int i = 0; i < accounts.size(); i++) {
      Account a = accounts.get(i);
      if (i > 0) card.addView(sp.divider());
+     boolean isPrim = currentPrimary.equals(a.key());
      var row = new LinearLayout(p);
      row.setGravity(Gravity.CENTER_VERTICAL);
      row.setPadding(u.dp(16), u.dp(10), u.dp(14), u.dp(10));
@@ -226,7 +355,8 @@ final class ContactAccounts {
      title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
      left.addView(title, -1, -2);
      String countText = a.count() + (a.count() == 1 ? " contact" : " contacts");
-     var sub = u.label(a.typeLabel() + " · " + countText, 13, u.grey);
+     String subText = a.typeLabel() + " · " + countText + (isPrim ? " · Primary" : "");
+     var sub = u.label(subText, 13, isPrim ? u.blue : u.grey);
      sub.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
      var slp = new LinearLayout.LayoutParams(-1, -2);
      slp.topMargin = u.dp(2);
@@ -244,15 +374,17 @@ final class ContactAccounts {
       v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
       boolean next = !cb.isChecked();
       cb.setChecked(next);
+      boolean wasPrimary = a.key().equals(primaryKey(p));
       setEnabled(p, a.key(), next);
       syncToggle.run();
       p.reload();
+      if (!next && wasPrimary) sp.rebuild();
      });
      card.addView(row, -1, -2);
     }
 
     syncToggle.run();
-    sp.hint("Applies to Contacts and dialpad search. Incoming Caller ID and Call Log names always check all accounts.");
+    sp.hint("Applies to Contacts and dialpad search. Incoming Caller ID and Call Log names always check all accounts, with your Primary Account taking priority on conflicts.");
    });
   });
  }

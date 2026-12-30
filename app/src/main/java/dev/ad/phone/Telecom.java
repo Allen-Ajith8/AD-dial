@@ -94,16 +94,34 @@ public class Telecom extends InCallService {
  static final java.util.concurrent.ExecutorService callerWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
  void lookupCaller(Call call){
   String n=number(call);
+  boolean hasPrim=ContactAccounts.hasPrimary(this);
   if(n.equals(lookupNumbers.get(call))){
-   String current=call.getDetails().getContactDisplayName();
-   if(current!=null&&!current.isBlank())contactNames.put(call,current);
+   if(!hasPrim){
+    String current=call.getDetails().getContactDisplayName();
+    if(current!=null&&!current.isBlank())contactNames.put(call,current);
+   }
    return;
   }
   directoryNames.remove(call);lookupNumbers.put(call,n);contactNames.remove(call);
   String known=call.getDetails().getContactDisplayName();
   if(n.isBlank())return;
-  if(known!=null&&!known.isBlank()){contactNames.put(call,known);return;}
+  if(known!=null&&!known.isBlank()){
+   contactNames.put(call,known);
+   if(!hasPrim)return;
+  }
   callerWorker.execute(()->{
+   if(hasPrim){
+    String prim=ContactAccounts.primaryNameForNumber(this,n);
+    if(!prim.isBlank()){
+     handler.post(()->{
+      if(instance==this&&live.contains(call)&&n.equals(number(call))&&!prim.equals(contactNames.get(call))){
+       contactNames.put(call,prim);if(primary==call)refresh();
+      }
+     });
+     return;
+    }
+   }
+   if(known!=null&&!known.isBlank())return;
    var uri=Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI,Uri.encode(n));
    try(var c=getContentResolver().query(uri,new String[]{PhoneLookup.DISPLAY_NAME},null,null,null)){
     if(c==null)return;
@@ -397,8 +415,8 @@ public class Telecom extends InCallService {
   var d=c.getDetails();
   if(d.hasProperty(Call.Details.PROPERTY_CONFERENCE))return "Conference";
   if(d.getHandlePresentation()!=TelecomManager.PRESENTATION_ALLOWED)return "Private number";
-  if(d.getContactDisplayName()!=null&&!d.getContactDisplayName().isBlank())return d.getContactDisplayName();
   if(contactNames.containsKey(c))return contactNames.get(c);
+  if(d.getContactDisplayName()!=null&&!d.getContactDisplayName().isBlank())return d.getContactDisplayName();
   if(d.getCallDirection()==Call.Details.DIRECTION_INCOMING){
    if(CallFilter.list(this,"Spam").contains(CallFilter.key(this,number(c))))return "Reported spam · "+number(c);
    if(d.getCallerNumberVerificationStatus()==Connection.VERIFICATION_STATUS_FAILED)return "Verification failed · "+number(c);
