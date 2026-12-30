@@ -26,7 +26,7 @@ if($DeviceChecks){
 New-Item -ItemType Directory -Force "$dest/classes","$dest/dex" | Out-Null
 . ./vendor/runtime.ps1
 & "$bt\aapt2.exe" compile --dir app/src/main/res -o "$dest/resources.zip"
-& "$bt\aapt2.exe" link "$dest/resources.zip" -0 tflite -A app/src/main/assets @fixtures -I $android --manifest $manifest -o "$dest/base.apk" --min-sdk-version 34 --target-sdk-version 35 --version-code 2 --version-name 0.2.0
+& "$bt\aapt2.exe" link "$dest/resources.zip" -0 tflite -A app/src/main/assets @fixtures -I $android --manifest $manifest -o "$dest/base.apk" --min-sdk-version 34 --target-sdk-version 35 --version-code 3 --version-name 0.3.0
 javac -encoding UTF-8 -source 17 -target 17 -classpath "$android;$($deps -join ';')" -d "$dest/classes" @sources
 jar cf "$dest/code.jar" -C "$dest/classes" .
 java -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --min-api 34 --lib $android --output "$dest/dex" "$dest/code.jar" @deps
