@@ -37,6 +37,7 @@ class Ui {
  boolean wasActive=false,wasIncoming=false,wasTones=false;
  EditText keypadDigits;
  TextView keypadSub;
+ LinearLayout keypadResults;
  View keypadErase;
  boolean syncingDigits=false;
  String lastBanner="";
@@ -215,10 +216,11 @@ class Ui {
    int newTab=next.length>0?parseTab(next[next.length-1]):0;
    String banner=next.length>0&&next[0].startsWith("link\t")?next[0]:"";
    if(tabBar!=null&&!wasActive&&lastTab==2&&newTab==2&&banner.equals(lastBanner)&&keypadDigits!=null){
-    String newDigits="",subLine="caption\t ";
+    String newDigits="";
+    List<String> matchLines=new ArrayList<>();
     for(String line:next){
      if(line.startsWith("center\t"))newDigits=line.substring(7);
-     else if(line.startsWith("match\t")||line.startsWith("link\tAdd")||line.startsWith("caption\t"))subLine=line;
+     else if(line.startsWith("match\t")||line.startsWith("link\tAdd"))matchLines.add(line);
     }
     boolean changed=!digits.equals(newDigits);
     digits=newDigits;
@@ -234,7 +236,7 @@ class Ui {
      styleDigits(keypadDigits);
      if(!newDigits.isEmpty())Motion.pulseText(keypadDigits);
     }
-    updateKeypadSub(subLine);
+    updateKeypadMatches(matchLines,newDigits);
     Motion.toggleSpring(keypadErase,!newDigits.isEmpty());
     rows=next;
     return;
@@ -280,12 +282,14 @@ class Ui {
    LinearLayout newPage=new LinearLayout(p);newPage.setOrientation(LinearLayout.VERTICAL);
    contentStage.addView(newPage,new FrameLayout.LayoutParams(-1,-1));
    currentPage=newPage;
-   list=null;input=null;indexBar=null;keypadDigits=null;keypadSub=null;keypadErase=null;
+   list=null;input=null;indexBar=null;keypadDigits=null;keypadSub=null;keypadResults=null;keypadErase=null;
    buildingKeypad=(newTab==2);
    LinearLayout padPage=newPage;
+   boolean shortKeypad=false;
    if(buildingKeypad){
     int hand=CallFilter.prefs(p).getInt("hand",0);
-    if(p.getResources().getConfiguration().screenHeightDp<560){
+    shortKeypad=p.getResources().getConfiguration().screenHeightDp<560;
+    if(shortKeypad){
      var scroll=new ScrollView(p);scroll.setFillViewport(true);scroll.setClipToPadding(false);
      scroll.setPadding(0,0,0,dp(78));
      padPage=new LinearLayout(p);padPage.setOrientation(1);
@@ -294,8 +298,30 @@ class Ui {
     int inset=hand==0?0:dp(Math.max(0,p.getResources().getConfiguration().screenWidthDp-32-246));
     padPage.setPadding(hand==2?inset:0,0,hand==1?inset:0,0);
    }
+   List<String> initialMatches=new ArrayList<>();
+   boolean addedKeypadResults=false;
    for(int i=0;i<rows.length-1;i++){
     String line=rows[i];
+    if(buildingKeypad&&(line.startsWith("match\t")||line.startsWith("link\tAdd")||line.equals("caption\t "))){
+     if(line.startsWith("match\t")||line.startsWith("link\tAdd"))initialMatches.add(line);
+     if(!addedKeypadResults){
+      addedKeypadResults=true;
+      keypadResults=new LinearLayout(p);
+      keypadResults.setOrientation(LinearLayout.VERTICAL);
+      keypadResults.setPadding(dp(4),dp(2),dp(4),dp(4));
+      if(shortKeypad){
+       var lp=new LinearLayout.LayoutParams(-1,-2);
+       padPage.addView(keypadResults,lp);
+      }else{
+       var rScroll=new ScrollView(p);
+       rScroll.setVerticalScrollBarEnabled(false);
+       rScroll.setFillViewport(false);
+       rScroll.addView(keypadResults,-1,-2);
+       padPage.addView(rScroll,new LinearLayout.LayoutParams(-1,0,1));
+      }
+     }
+     continue;
+    }
     if(line.equals("space")){
      boolean belowPad=i==rows.length-2;
      padPage.addView(new Space(p),new LinearLayout.LayoutParams(-1,0,belowPad?.55f:1f));
@@ -412,6 +438,7 @@ class Ui {
     padPage.addView(row(line),-1,-2);
    }
    if(newTab==2&&padPage==newPage)newPage.addView(new Space(p),-1,dp(84));
+   if(newTab==2&&keypadResults!=null)updateKeypadMatches(initialMatches,digits);
    buildingKeypad=false;
    int prevTab=lastTab;
    lastTab=newTab;activeTab=newTab;lastFilterTitle=filterTitle;lastBanner=banner;wasActive=false;wasIncoming=false;wasTones=false;
@@ -604,6 +631,152 @@ class Ui {
    if(animate&&tabIcons[newTab]!=null)Motion.bounceIcon(tabIcons[newTab]);
   }else{
    Motion.hidePill(pillIndicator,animate);
+  }
+ }
+ static char t9Char(char ch){
+  char c=Character.toLowerCase(ch);
+  if(c>='a'&&c<='c')return '2';
+  if(c>='d'&&c<='f')return '3';
+  if(c>='g'&&c<='i')return '4';
+  if(c>='j'&&c<='l')return '5';
+  if(c>='m'&&c<='o')return '6';
+  if(c>='p'&&c<='s')return '7';
+  if(c>='t'&&c<='v')return '8';
+  if(c>='w'&&c<='z')return '9';
+  return 0;
+ }
+ CharSequence highlightT9(String name,String q,int color){
+  var sp=new android.text.SpannableString(name);
+  if(q.isEmpty())return sp;
+  StringBuilder t9=new StringBuilder();
+  int[] map=new int[name.length()];
+  int len=0;
+  for(int i=0;i<name.length();i++){
+   char d=t9Char(name.charAt(i));
+   if(d!=0){t9.append(d);map[len++]=i;}
+  }
+  String stream=t9.toString();
+  int idx=stream.indexOf(q);
+  if(idx<0)return sp;
+  for(int w=0;w<name.length();w++){
+   if(w==0||Character.isWhitespace(name.charAt(w-1))){
+    StringBuilder wt=new StringBuilder();
+    int[] wmap=new int[name.length()-w];
+    int wl=0;
+    for(int j=w;j<name.length();j++){
+     char ch=name.charAt(j);
+     if(Character.isWhitespace(ch))break;
+     char d=t9Char(ch);
+     if(d!=0){wt.append(d);wmap[wl++]=j;}
+    }
+    if(wt.toString().startsWith(q)){
+     int start=wmap[0],end=wmap[q.length()-1]+1;
+     sp.setSpan(new android.text.style.ForegroundColorSpan(color),start,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+     sp.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),start,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+     return sp;
+    }
+   }
+  }
+  int start=map[idx],end=map[idx+q.length()-1]+1;
+  sp.setSpan(new android.text.style.ForegroundColorSpan(color),start,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  sp.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),start,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  return sp;
+ }
+ CharSequence highlightNumber(String num,String q,int color){
+  var sp=new android.text.SpannableString(num);
+  if(q.isEmpty())return sp;
+  StringBuilder digitsOnly=new StringBuilder();
+  int[] map=new int[num.length()];
+  int len=0;
+  for(int i=0;i<num.length();i++){
+   char c=num.charAt(i);
+   if(c>='0'&&c<='9'){digitsOnly.append(c);map[len++]=i;}
+  }
+  int idx=digitsOnly.toString().indexOf(q);
+  if(idx<0)return sp;
+  int start=map[idx],end=map[idx+q.length()-1]+1;
+  sp.setSpan(new android.text.style.ForegroundColorSpan(color),start,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  sp.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),start,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  return sp;
+ }
+ void updateKeypadMatches(List<String> lines,String typed){
+  if(keypadResults==null)return;
+  keypadResults.removeAllViews();
+  String q=typed==null?"":typed.replaceAll("[^0-9]","");
+  int matchGreen=dark?0xff30d158:0xff1e9e42;
+  boolean hasMatch=false,hasAdd=false;
+  for(String line:lines){
+   if(line.startsWith("match\t"))hasMatch=true;
+   else if(line.startsWith("link\t"))hasAdd=true;
+  }
+  if(hasMatch){
+   int added=0;
+   for(String line:lines){
+    if(!line.startsWith("match\t"))continue;
+    String[] f=line.split("\t",-1);
+    String cname=f.length>1?f[1]:"";
+    String cnum=f.length>2?f[2]:"";
+    boolean exact=f.length>3&&f[3].equals("1");
+    String ckey=f.length>4?f[4]:"";
+    if(added>0){
+     var sep=new View(p);
+     sep.setBackgroundColor(dark?0x1cffffff:0x14000000);
+     var slp=new LinearLayout.LayoutParams(-1,Math.max(1,dp(1)/2));
+     slp.leftMargin=dp(12);slp.rightMargin=dp(12);
+     keypadResults.addView(sep,slp);
+    }
+    var row=new LinearLayout(p);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(dp(12),dp(8),dp(8),dp(8));
+    Motion.attachRow(row,highlight,dp(14));
+
+    var left=new LinearLayout(p);
+    left.setOrientation(LinearLayout.VERTICAL);
+    var nameTv=label(cname,16,white);
+    nameTv.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+    nameTv.setText(highlightT9(cname,q,matchGreen));
+    left.addView(nameTv,-1,-2);
+
+    String formatted=android.telephony.PhoneNumberUtils.formatNumber(cnum,Locale.getDefault().getCountry());
+    if(formatted==null||formatted.isBlank())formatted=cnum;
+    var numTv=label(formatted,13,grey);
+    numTv.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+    numTv.setText(highlightNumber(formatted,q,matchGreen));
+    var nlp=new LinearLayout.LayoutParams(-1,-2);
+    nlp.topMargin=dp(1);
+    left.addView(numTv,nlp);
+    row.addView(left,new LinearLayout.LayoutParams(0,-2,1));
+
+    var info=label("i",13,grey);
+    info.setTypeface(Typeface.SERIF,Typeface.BOLD_ITALIC);
+    var ibg=rounded(Color.TRANSPARENT,16);
+    ibg.setStroke(Math.max(1,dp(1)),dark?0x66ffffff:0x44000000);
+    info.setBackground(ibg);
+    info.setContentDescription("View "+cname);
+    Motion.attachPress(info,0.86f,0.78f);
+    info.setOnClickListener(v->{
+     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+     p.showDetails(new String[]{"contact",cname,cnum,cnum,ckey});
+    });
+    row.addView(info,dp(28),dp(28));
+
+    row.setOnClickListener(v->{
+     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+     if(exact)p.dispatch("call:"+cnum);
+     else p.dispatch("set:"+cnum);
+    });
+    keypadResults.addView(row,-1,-2);
+    added++;
+   }
+  }else if(hasAdd){
+   var add=label("＋  Add to Contacts",16,blue);
+   add.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+   Motion.attachPress(add,0.92f,0.78f);
+   add.setOnClickListener(v->{
+    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+    p.dispatch("add");
+   });
+   keypadResults.addView(add,-1,dp(48));
   }
  }
  void updateKeypadSub(String line){

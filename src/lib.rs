@@ -77,6 +77,66 @@ fn match_contact<'a>(typed: &str, lines: impl Iterator<Item = &'a str>) -> Optio
     if !ambiguous && national.is_some() { return national; }
     partial_num.or(partial_t9)
 }
+fn match_contacts<'a>(
+    typed: &str,
+    lines: impl Iterator<Item = &'a str>,
+    limit: usize,
+) -> Vec<(String, String, String, bool)> {
+    let q = digits_only(typed);
+    if q.is_empty() || limit == 0 {
+        return Vec::new();
+    }
+    let typed_number = number(typed);
+    let mut ranked: Vec<(u8, String, String, String, bool)> = Vec::new();
+    for row in lines {
+        let v: Vec<_> = row.split('\t').collect();
+        if v.len() < 5 || v[0] != "C" {
+            continue;
+        }
+        let name = clean(v[1]);
+        let dial = number(v[2]);
+        let key = clean(v.get(5).unwrap_or(&""));
+        let cn = digits_only(v[2]);
+        let full_t9 = t9_digits(&name);
+        let rank = if !cn.is_empty() && dial == typed_number {
+            Some((0u8, true))
+        } else if !cn.is_empty()
+            && indian_number(&typed_number).is_some()
+            && indian_number(&typed_number) == indian_number(&dial)
+        {
+            Some((1u8, true))
+        } else if full_t9.starts_with(&q) {
+            Some((2u8, false))
+        } else if name.split_whitespace().any(|w| t9_digits(w).starts_with(&q)) {
+            Some((3u8, false))
+        } else if q.len() >= 2 && !cn.is_empty() && cn.contains(&q) {
+            Some((4u8, false))
+        } else if q.len() >= 2 && full_t9.contains(&q) {
+            Some((5u8, false))
+        } else {
+            None
+        };
+        if let Some((r, exact)) = rank {
+            ranked.push((r, name, dial, key, exact));
+        }
+    }
+    ranked.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
+            .then_with(|| a.2.cmp(&b.2))
+    });
+    let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for (_, name, dial, key, exact) in ranked {
+        if seen.insert((name.to_lowercase(), dial.clone())) {
+            out.push((name, dial, key, exact));
+            if out.len() >= limit {
+                break;
+            }
+        }
+    }
+    out
+}
 fn indian_number(s: &str) -> Option<&str> {
     let local = s.strip_prefix("+91").or_else(|| s.strip_prefix("0091"))
         .or_else(|| s.strip_prefix('0')).unwrap_or(s);
@@ -208,22 +268,26 @@ impl Model {
             out.push_str("link\tAllow lock screen calls\tfull\n")
         }
         if self.tab == 2 {
-            writeln!(out, "space\ncenter\t{}", self.digits).unwrap();
+            writeln!(out, "center\t{}", self.digits).unwrap();
             if self.digits.is_empty() {
                 out.push_str("caption\t \n");
-            } else if let Some((cname, cnum, ckey, exact)) = match_contact(&self.digits, lines.clone()) {
-                writeln!(
-                    out,
-                    "match\t{cname}\t{cnum}\t{}\t{ckey}",
-                    if exact { "1" } else { "0" }
-                )
-                .unwrap();
             } else {
-                out.push_str("link\tAdd to Contacts\tadd\n");
+                let matches = match_contacts(&self.digits, lines.clone(), 12);
+                if matches.is_empty() {
+                    out.push_str("link\tAdd to Contacts\tadd\n");
+                } else {
+                    for (cname, cnum, ckey, exact) in matches {
+                        writeln!(
+                            out,
+                            "match\t{cname}\t{cnum}\t{}\t{ckey}",
+                            if exact { "1" } else { "0" }
+                        )
+                        .unwrap();
+                    }
+                }
             }
-            out.push_str("space\n");
             pad(&mut out, "key");
-            out.push_str("blank\t |green\tCall\tdial|erase\t⌫\tdel\nspace\n");
+            out.push_str("blank\t |green\tCall\tdial|erase\t⌫\tdel\n");
         } else {
             writeln!(
                 out,
@@ -563,6 +627,20 @@ mod tests {
         assert!(m.screen(data).contains("match\tMom\t+15550199\t0\tkey1"));
         m.event("set:2539");
         assert!(m.screen(data).contains("match\tAlex\t9876543210\t0\tkey2"));
+    }
+    #[test]
+    fn keypad_multi_t9_matches() {
+        let mut m = Model::default();
+        m.event("tab:2");
+        let data = "idle\t\tdnfrp\nC\tAlfric\t9715298901\t0\t\tk4\nC\tAjmal\t8870873656\t0\t\tk1\nC\tAlex\t7550302117\t0\t\tk3\nC\tAkash\t9442445812\t0\t\tk2\nC\tAllen Ajith\t6385392323\t0\t\tk5";
+        m.event("set:25");
+        let s = m.screen(data);
+        let names: Vec<_> = s.lines().filter(|l| l.starts_with("match\t")).map(|l| l.split('\t').nth(1).unwrap()).collect();
+        assert_eq!(names, ["Ajmal", "Akash", "Alex", "Alfric", "Allen Ajith"]);
+        m.event("set:25536");
+        let s2 = m.screen(data);
+        let names2: Vec<_> = s2.lines().filter(|l| l.starts_with("match\t")).map(|l| l.split('\t').nth(1).unwrap()).collect();
+        assert_eq!(names2, ["Allen Ajith"]);
     }
     #[test]
     fn contacts_alpha_headers() {
