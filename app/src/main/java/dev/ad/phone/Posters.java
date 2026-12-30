@@ -235,6 +235,12 @@ final class Posters {
  }
  static ByteBuffer buffer(int bytes){return ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder());}
  static ByteBuffer loadAssetModel(Context ctx,String name)throws IOException{
+  File local=ModelPacks.file(ctx,name);
+  if(local.isFile()&&local.length()>100000){
+   try(FileInputStream fis=new FileInputStream(local)){
+    return fis.getChannel().map(FileChannel.MapMode.READ_ONLY,0,local.length());
+   }
+  }
   try(AssetFileDescriptor fd=ctx.getAssets().openFd(name);
       FileInputStream fis=new FileInputStream(fd.getFileDescriptor())){
    return fis.getChannel().map(FileChannel.MapMode.READ_ONLY,fd.getStartOffset(),fd.getDeclaredLength());

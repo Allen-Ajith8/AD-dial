@@ -277,6 +277,7 @@ final class SettingsPage extends Dialog {
    return;
   }
   if(screen.equals("Software Update")){Updater.renderScreen(this);return;}
+  if(screen.equals("AI Depth Models")){ModelPacks.renderScreen(this);return;}
   if(screen.equals("Recordings")){Recordings.load(this);return;}
   if(screen.equals("Call Recording")){
    link(group("LIBRARY"),"Recordings",()->navigate("Recordings"));
@@ -513,6 +514,10 @@ final class SettingsPage extends Dialog {
   addRow(aboutCard, "Software Update",
     hasUpdate ? "Update" : "v" + Updater.currentVersion(p),
     true, false, () -> navigate("Software Update"));
+  aboutCard.addView(divider());
+  addRow(aboutCard, "AI Depth Models",
+    ModelPacks.ready(p) ? "Installed" : "51 MB",
+    true, false, () -> navigate("AI Depth Models"));
   aboutCard.addView(divider());
   addRow(aboutCard, "License", "MIT", true, false, () -> showInfoDialog(
     "License",
