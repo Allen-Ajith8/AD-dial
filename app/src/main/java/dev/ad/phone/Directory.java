@@ -20,13 +20,18 @@ class Directory {
   return (contacts?"p":"")+(logs?"r":"");
  }
 
+ static String cacheKey(Context ctx,boolean contacts,boolean logs){
+  String base=permKey(contacts,logs);
+  return contacts?base+"|"+ContactAccounts.filterSignature(ctx):base;
+ }
+
  static AtomicFile cacheFile(Context ctx){
   return new AtomicFile(new File(ctx.getFilesDir(),"directory.cache"));
  }
 
  static synchronized String loadCache(Context ctx,boolean contacts,boolean logs){
-  String key=permKey(contacts,logs);
-  if(key.isEmpty())return "";
+  String key=cacheKey(ctx,contacts,logs);
+  if(permKey(contacts,logs).isEmpty())return "";
   if(cached!=null&&key.equals(cached.key()))return cached.body();
   try{
    byte[] bytes=cacheFile(ctx).readFully();
@@ -43,7 +48,7 @@ class Directory {
 
  static synchronized void saveCache(Context ctx,boolean contacts,boolean logs,String data,long token){
   if(token!=generation.get())return;
-  String key=permKey(contacts,logs);
+  String key=cacheKey(ctx,contacts,logs);
   cached=new Snapshot(key,data);
   AtomicFile target=cacheFile(ctx);
   FileOutputStream out=null;
@@ -62,6 +67,16 @@ class Directory {
    (features&CallLog.Calls.FEATURES_VOLTE)!=0?"VoLTE  ":"";
   return network+((features&CallLog.Calls.FEATURES_HD_CALL)!=0?"HD  ":"");
  }
+ static void loadUnfilteredNames(Context ctx,boolean domestic,Map<String,String> saved){
+  try(var c=ctx.getContentResolver().query(CONTENT_URI,new String[]{DISPLAY_NAME,NUMBER},null,null,null)){
+   while(c!=null&&c.moveToNext()){
+    String n=Core.safe(c.getString(1)),name=Core.safe(c.getString(0));
+    if(n.isBlank()||name.isBlank())continue;
+    String key=CallerNames.key(n,domestic);
+    if(!key.isEmpty())saved.putIfAbsent(key,name);
+   }
+  }catch(RuntimeException ignored){}
+ }
  static String read(Context ctx,boolean contacts,boolean logs){
   StringBuilder result=new StringBuilder();
   boolean domestic=logs&&CallerNames.india(ctx);
@@ -69,37 +84,54 @@ class Directory {
   var names=CallerNames.prefs(ctx);
   long now=System.currentTimeMillis();
   CallerNames.prune(names,now);
-  if(contacts)try(var c=ctx.getContentResolver().query(CONTENT_URI,new String[]{DISPLAY_NAME,NUMBER,STARRED,LOOKUP_KEY},null,null,DISPLAY_NAME+" COLLATE LOCALIZED")){
-   Set<String> seen=new HashSet<>();
-   while(c!=null&&c.moveToNext()){
-    String n=Core.safe(c.getString(1)),name=Core.safe(c.getString(0));
-    if(n.isBlank()||!seen.add(c.getString(3)+"\t"+n))continue;
-    if(logs&&!name.isBlank()){
-     String key=CallerNames.key(n,domestic);
-     if(!key.isEmpty())saved.putIfAbsent(key,name);
+  ContactAccounts.Filter filter=contacts?ContactAccounts.buildPhoneFilter(ctx):null;
+  if(contacts&&(filter==null||!filter.empty())){
+   String sel=filter==null?null:filter.selection();
+   String[] args=filter==null?null:filter.args();
+   try(var c=ctx.getContentResolver().query(CONTENT_URI,new String[]{DISPLAY_NAME,NUMBER,STARRED,LOOKUP_KEY,CONTACT_ID},sel,args,DISPLAY_NAME+" COLLATE LOCALIZED")){
+    Set<String> seen=new HashSet<>();
+    while(c!=null&&c.moveToNext()){
+     String n=Core.safe(c.getString(1)),name=Core.safe(c.getString(0));
+     if(n.isBlank())continue;
+     String norm=android.telephony.PhoneNumberUtils.stripSeparators(n);
+     if(norm.isEmpty())norm=n.trim();
+     long contactId=c.getLong(4);
+     String lookup=Core.safe(c.getString(3));
+     boolean newById=seen.add(contactId+"\t"+norm);
+     boolean newByLookup=lookup.isEmpty()||seen.add(lookup+"\t"+norm);
+     if(!newById||!newByLookup)continue;
+     if(filter==null&&logs&&!name.isBlank()){
+      String key=CallerNames.key(n,domestic);
+      if(!key.isEmpty())saved.putIfAbsent(key,name);
+     }
+     String line="\t"+(name.isBlank()?n:name)+"\t"+n+"\t0\t"+n+"\t"+lookup+"\n";
+     result.append("C").append(line);
+     if(c.getInt(2)!=0)result.append("F").append(line);
     }
-    String line="\t"+(name.isBlank()?n:name)+"\t"+n+"\t0\t"+n+"\t"+Core.safe(c.getString(3))+"\n";
-    result.append("C").append(line);
-    if(c.getInt(2)!=0)result.append("F").append(line);
-   }
-  }catch(RuntimeException ignored){}
+   }catch(RuntimeException ignored){}
+  }
+  if(contacts&&filter!=null&&logs)loadUnfilteredNames(ctx,domestic,saved);
   if(logs)appendLog(ctx,result,domestic,saved);
   return result.toString();
  }
  static String refreshLog(Context ctx,String previous){
   boolean domestic=CallerNames.india(ctx);
+  boolean filtering=ContactAccounts.isFiltering(ctx);
   Map<String,String> saved=new HashMap<>();
   StringBuilder result=new StringBuilder();
   for(String row:previous.split("\n")){
    if(row.startsWith("R\t"))break;
    if(row.isEmpty())continue;
    result.append(row).append('\n');
-   String[] f=row.split("\t",-1);
-   if(f.length>=3&&f[0].equals("C")){
-    String key=CallerNames.key(f[2],domestic);
-    if(!key.isEmpty()&&!f[1].equals(f[2]))saved.putIfAbsent(key,f[1]);
+   if(!filtering){
+    String[] f=row.split("\t",-1);
+    if(f.length>=3&&f[0].equals("C")){
+     String key=CallerNames.key(f[2],domestic);
+     if(!key.isEmpty()&&!f[1].equals(f[2]))saved.putIfAbsent(key,f[1]);
+    }
    }
   }
+  if(filtering)loadUnfilteredNames(ctx,domestic,saved);
   return appendLog(ctx,result,domestic,saved)?result.toString():null;
  }
  static boolean appendLog(Context ctx,StringBuilder result,boolean domestic,Map<String,String> saved){

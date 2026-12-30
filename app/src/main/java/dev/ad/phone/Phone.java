@@ -263,7 +263,7 @@ public class Phone extends Activity {
   Directory.worker.execute(()->{
    if(token!=Directory.generation.get())return;
    var snapshot=Directory.cached;
-   String base=snapshot!=null&&snapshot.key().equals(Directory.permKey(contacts,true))?snapshot.body():previous;
+   String base=snapshot!=null&&snapshot.key().equals(Directory.cacheKey(app,contacts,true))?snapshot.body():previous;
    String updated=Directory.refreshLog(app,base);
    if(updated==null)return;
    publishDirectory(token,updated);
@@ -300,7 +300,7 @@ public class Phone extends Activity {
    getContentResolver().registerContentObserver(CallLog.Calls.CONTENT_URI,true,logObserver);
    observingLog=true;
   }catch(RuntimeException ignored){}
-  String key=Directory.permKey(p,r);
+  String key=Directory.cacheKey(this,p,r);
   if(!key.equals(dataKey)){
    data="";
    dataKey=key;

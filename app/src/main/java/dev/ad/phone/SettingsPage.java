@@ -277,6 +277,7 @@ final class SettingsPage extends Dialog {
    return;
   }
   if(screen.equals("Software Update")){Updater.renderScreen(this);return;}
+  if(screen.equals("Visible Contact Accounts")){ContactAccounts.renderScreen(this);return;}
   if(screen.equals("AI Depth Models")){ModelPacks.renderScreen(this);return;}
   if(screen.equals("Recordings")){Recordings.load(this);return;}
   if(screen.equals("Call Recording")){
@@ -507,6 +508,10 @@ final class SettingsPage extends Dialog {
   var personal=group("PERSONAL");
   link(personal,"Appearance",()->navigate("Appearance"));
   link(personal,"Privacy",()->navigate("Privacy"));
+  personal.addView(divider());
+  addRow(personal,"Visible Contact Accounts",
+    p.granted(android.Manifest.permission.READ_CONTACTS)?ContactAccounts.summary(p):"Allow",
+    true,true,()->navigate("Visible Contact Accounts"));
   // About
   body.addView(sectionHeader("ABOUT"));
   var aboutCard = card();
