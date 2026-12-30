@@ -115,7 +115,7 @@ final class Incoming {
   track.setOnTouchListener(new View.OnTouchListener(){
    final int slop=ViewConfiguration.get(track.getContext()).getScaledTouchSlop();
    float downX,downY,offset;
-   boolean tracking,moved,second,answered;
+   boolean tracking,moved,second,answered,armed;
    long lastUp=-1;
    final Runnable decline=()->{
     if(tracking&&!moved&&!answered&&track.isShown()&&track.hasWindowFocus()){
@@ -145,6 +145,7 @@ final class Incoming {
      float dy=downY-handle.getY()-handle.getHeight()/2f;
      tracking=limit>0&&Math.hypot(dx,dy)<=handle.getWidth()*0.75f;
      moved=false;
+     armed=false;
      second=lastUp>=0&&e.getEventTime()-lastUp<=ViewConfiguration.getDoubleTapTimeout();
      lastUp=-1;
      if(tracking){
@@ -161,9 +162,11 @@ final class Incoming {
       v.removeCallbacks(decline);
       float x=Math.max(0,Math.min(limit,offset+e.getX()-downX));
       handle.setTranslationX(x);caption.setAlpha(Math.max(0,1-2*x/limit));
-      if(limit>0&&x>=limit*.82f){
-       answerNow(v,limit);
+      boolean nowArmed=limit>0&&x>=limit*.75f;
+      if(nowArmed&&!armed){
+       v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
       }
+      armed=nowArmed;
      }
      return true;
     }
@@ -172,7 +175,7 @@ final class Incoming {
     if(event==MotionEvent.ACTION_UP){
      if(moved&&limit>0){
       float x=Math.max(0,Math.min(limit,offset+e.getX()-downX));
-      if(x>=limit*.72f){
+      if(x>=limit*.75f){
        answerNow(v,limit);
        return true;
       }
@@ -181,6 +184,7 @@ final class Incoming {
       else lastUp=e.getEventTime();
      }
     }
+    armed=false;
     Motion.springScale(handle,1f,Motion.STIFF_TAP,Motion.DAMP_TAP);
     Motion.springToX(handle,0f);
     Motion.springAlpha(caption,1f);
