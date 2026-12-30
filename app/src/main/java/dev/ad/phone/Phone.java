@@ -176,8 +176,33 @@ public class Phone extends Activity {
   if(b==null){
    receive(getIntent());
    Updater.checkInBackground(this);
+   ui.root.post(this::startOnboarding);
   }
   else openedCallId=b.getLong("openedCallId");
+ }
+ static final int PERMS_ONBOARD=90, ROLE_ONBOARD=91;
+ void startOnboarding(){
+  if(isDestroyed()||isFinishing())return;
+  var sp=getSharedPreferences("onboarding",0);
+  if(sp.getBoolean("done",false))return;
+  if(!role()){
+   try{
+    startActivityForResult(getSystemService(RoleManager.class).createRequestRoleIntent(RoleManager.ROLE_DIALER),ROLE_ONBOARD);
+    return;
+   }catch(RuntimeException ignored){}
+  }
+  requestEssentialPermissions();
+ }
+ void requestEssentialPermissions(){
+  if(isDestroyed()||isFinishing())return;
+  getSharedPreferences("onboarding",0).edit().putBoolean("done",true).apply();
+  String[] wanted={
+   READ_CONTACTS,WRITE_CONTACTS,READ_CALL_LOG,WRITE_CALL_LOG,
+   CALL_PHONE,READ_PHONE_STATE,RECORD_AUDIO,POST_NOTIFICATIONS,BLUETOOTH_CONNECT
+  };
+  List<String> missing=new ArrayList<>();
+  for(String perm:wanted)if(!granted(perm))missing.add(perm);
+  if(!missing.isEmpty())requestPermissions(missing.toArray(new String[0]),PERMS_ONBOARD);
  }
  protected void onSaveInstanceState(Bundle state){
   super.onSaveInstanceState(state);state.putLong("openedCallId",openedCallId);editor.saveState(state);state.putString("ringTarget",rings.target);
@@ -188,6 +213,7 @@ public class Phone extends Activity {
    PreferencesFile.result(this,data.getData(),req==PreferencesFile.WRITE);
   if(req==RingSettings.FILE||req==RingSettings.PICK)rings.result(req,result,data);
   if(req==42&&result==RESULT_OK&&data!=null&&data.getData()!=null)editor.picked(data.getData());
+  if(req==ROLE_ONBOARD)ui.root.postDelayed(this::requestEssentialPermissions,200);
  }
  public void onNewIntent(Intent i){super.onNewIntent(i);receive(i);if(visible==this)reload();}
  void receive(Intent i){
@@ -303,6 +329,11 @@ public class Phone extends Activity {
  }
  public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
   super.onRequestPermissionsResult(request,permissions,results);
+  if(request==PERMS_ONBOARD){
+   reload();
+   if(settingsPage!=null&&settingsPage.isShowing())settingsPage.rebuild();
+   return;
+  }
   if(request==RingFlash.REQUEST){
    boolean enabled=granted(CAMERA);
    getSharedPreferences("calling",0).edit().putBoolean("flash",enabled).apply();
