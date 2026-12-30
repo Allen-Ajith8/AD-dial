@@ -22,6 +22,7 @@ import org.json.*;
 final class Updater {
  static final String REPO = "Allen-Ajith8/AD-dial";
  static final String LATEST_API = "https://api.github.com/repos/" + REPO + "/releases/latest";
+ static final String LATEST_WEB = "https://github.com/" + REPO + "/releases/latest";
  static final String OPEN_ACTION = "dev.ad.phone.OPEN_UPDATE";
  static final String CHANNEL = "updates";
  static final int NOTIF_ID = 40;
@@ -124,6 +125,43 @@ final class Updater {
   check(ctx.getApplicationContext(), false, null);
  }
 
+ private static Release fetchViaWebRedirect() throws IOException {
+  URL url = new URL(LATEST_WEB);
+  if (!allowedHost(url)) throw new IOException("Blocked untrusted host: " + url.getHost());
+  var conn = (HttpURLConnection) url.openConnection();
+  try {
+   conn.setInstanceFollowRedirects(false);
+   conn.setConnectTimeout(10000);
+   conn.setReadTimeout(15000);
+   conn.setRequestProperty("User-Agent", "AD-Phone-Updater");
+   int code = conn.getResponseCode();
+   if (code < 300 || code >= 400) throw new IOException("Unexpected HTTP " + code);
+   String loc = conn.getHeaderField("Location");
+   if (loc == null || !loc.contains("/releases/tag/")) throw new IOException("Missing release redirect");
+   String tag = loc.substring(loc.indexOf("/releases/tag/") + 14);
+   for (char sep : new char[]{'?', '#', '/'}) {
+    int idx = tag.indexOf(sep);
+    if (idx >= 0) tag = tag.substring(0, idx);
+   }
+   tag = tag.trim();
+   if (tag.isEmpty()) throw new IOException("Empty release tag");
+   String apkUrl = "https://github.com/" + REPO + "/releases/download/" + tag + "/AD-Phone.apk";
+   long size = 0;
+   try {
+    var head = open(apkUrl, "application/octet-stream");
+    try {
+     long cl = head.getContentLengthLong();
+     if (cl > 0) size = cl;
+    } finally {
+     head.disconnect();
+    }
+   } catch (Exception ignored) {}
+   return new Release(tag, "Release " + tag + " is ready to download from GitHub.", apkUrl, "AD-Phone.apk", size);
+  } finally {
+   conn.disconnect();
+  }
+ }
+
  static void check(Context ctx, boolean manual, Runnable onDone) {
   if (checking) return;
   checking = true;
@@ -131,15 +169,26 @@ final class Updater {
   worker.execute(() -> {
    String error = null;
    Release found = null;
+   String etag = cached(app) != null ? prefs(app).getString("etag", "") : "";
    try {
-    var conn = open(LATEST_API, "application/vnd.github+json");
+    URL apiUrl = new URL(LATEST_API);
+    if (!allowedHost(apiUrl)) throw new IOException("Blocked untrusted host");
+    var conn = (HttpURLConnection) apiUrl.openConnection();
+    conn.setInstanceFollowRedirects(false);
+    conn.setConnectTimeout(10000);
+    conn.setReadTimeout(20000);
+    conn.setRequestProperty("User-Agent", "AD-Phone-Updater");
+    conn.setRequestProperty("Accept", "application/vnd.github+json");
+    if (!etag.isEmpty()) conn.setRequestProperty("If-None-Match", etag);
     try {
      int code = conn.getResponseCode();
-     if (code == 404) {
+     if (code == 304 && cached(app) != null) {
+      found = cached(app);
+      prefs(app).edit().putLong("checkedAt", System.currentTimeMillis()).apply();
+     } else if (code == 404) {
       error = "No published releases yet.";
-     } else if (code != 200) {
-      error = "GitHub returned HTTP " + code;
-     } else {
+     } else if (code == 200) {
+      String newEtag = conn.getHeaderField("ETag");
       String body;
       try (var in = conn.getInputStream()) {
        body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
@@ -165,24 +214,56 @@ final class Updater {
       }
       if (!tag.isEmpty() && !apkUrl.isEmpty()) {
        found = new Release(tag, notes, apkUrl, assetName, size);
-       prefs(app).edit()
+       var edit = prefs(app).edit()
          .putString("tag", tag)
          .putString("notes", notes)
          .putString("apkUrl", apkUrl)
          .putString("assetName", assetName)
          .putLong("sizeBytes", size)
-         .putLong("checkedAt", System.currentTimeMillis())
-         .apply();
+         .putLong("checkedAt", System.currentTimeMillis());
+       if (newEtag != null && !newEtag.isBlank()) edit.putString("etag", newEtag);
+       edit.apply();
       } else {
        prefs(app).edit().putLong("checkedAt", System.currentTimeMillis()).apply();
        if (manual) error = "Latest release has no APK attached.";
+      }
+     } else {
+      // Rate-limited (403/429) or transient API error: fall back to web redirect (no API rate limit).
+      try {
+       Release web = fetchViaWebRedirect();
+       found = web;
+       prefs(app).edit()
+         .putString("tag", web.tag())
+         .putString("notes", web.notes())
+         .putString("apkUrl", web.apkUrl())
+         .putString("assetName", web.assetName())
+         .putLong("sizeBytes", web.sizeBytes())
+         .putLong("checkedAt", System.currentTimeMillis())
+         .apply();
+      } catch (Exception webErr) {
+       error = code == 403 || code == 429
+         ? "GitHub rate-limited. Tap View Releases."
+         : "GitHub returned HTTP " + code;
       }
      }
     } finally {
      conn.disconnect();
     }
    } catch (Exception e) {
-    error = "Couldn’t reach GitHub.";
+    try {
+     Release web = fetchViaWebRedirect();
+     found = web;
+     prefs(app).edit()
+       .putString("tag", web.tag())
+       .putString("notes", web.notes())
+       .putString("apkUrl", web.apkUrl())
+       .putString("assetName", web.assetName())
+       .putLong("sizeBytes", web.sizeBytes())
+       .putLong("checkedAt", System.currentTimeMillis())
+       .apply();
+    } catch (Exception webErr) {
+     error = "Couldn’t reach GitHub.";
+    }
    }
 
    checking = false;
