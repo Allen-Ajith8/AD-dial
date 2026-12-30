@@ -29,6 +29,8 @@ final class Updater {
  static final ExecutorService worker = Executors.newSingleThreadExecutor();
  static final Handler main = new Handler(Looper.getMainLooper());
  static volatile boolean checking, downloading;
+ static volatile String lastStatus = ""; // "", "up_to_date", "update", "error"
+ static volatile String lastStatusText = "";
 
  record Release(String tag, String notes, String apkUrl, String assetName, long sizeBytes) {
   String cleanVersion() {
@@ -187,6 +189,16 @@ final class Updater {
    Release rel = found;
    String err = error;
    boolean isNewer = rel != null && compareVersions(rel.cleanVersion(), currentVersion(app)) > 0;
+   if (err != null) {
+    lastStatus = "error";
+    lastStatusText = err;
+   } else if (isNewer) {
+    lastStatus = "update";
+    lastStatusText = "Update available (" + rel.tag() + ")";
+   } else {
+    lastStatus = "up_to_date";
+    lastStatusText = "✓ Up to date";
+   }
    if (isNewer && !manual) {
     String notified = prefs(app).getString("notifiedTag", "");
     if (!rel.tag().equals(notified)) {
@@ -424,14 +436,44 @@ final class Updater {
   }
 
   var actions = sp.group("GITHUB RELEASES");
-  sp.link(actions, checking ? "Checking…" : "Check for Updates", () -> {
+  String btnLabel;
+  int btnColor;
+  if (checking) {
+   btnLabel = "Checking…";
+   btnColor = u.grey;
+  } else if (newer || "update".equals(lastStatus)) {
+   btnLabel = lastStatusText.isEmpty() ? "Update available" : lastStatusText;
+   btnColor = u.dark ? 0xffffd60a : 0xffc78a00;
+  } else if ("up_to_date".equals(lastStatus)) {
+   btnLabel = "✓ Up to date";
+   btnColor = u.dark ? 0xff30d158 : 0xff1e9e42;
+  } else if ("error".equals(lastStatus)) {
+   btnLabel = lastStatusText.isEmpty() ? "Couldn’t check · Retry" : lastStatusText;
+   btnColor = 0xffff6961;
+  } else {
+   btnLabel = "Check for Updates";
+   btnColor = u.white;
+  }
+  var checkRow = new LinearLayout(p);
+  checkRow.setGravity(Gravity.CENTER_VERTICAL);
+  checkRow.setPadding(u.dp(16), 0, u.dp(14), 0);
+  Motion.attachRow(checkRow, u.highlight, u.dp(12));
+  var checkTv = u.label(btnLabel, 16, btnColor);
+  checkTv.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+  if ("up_to_date".equals(lastStatus) || newer || "update".equals(lastStatus)) {
+   checkTv.setTypeface(Typeface.DEFAULT_BOLD);
+  }
+  checkRow.addView(checkTv, new LinearLayout.LayoutParams(0, -1, 1));
+  checkRow.addView(u.image("next", null, 14, btnColor == u.white ? u.grey : btnColor), u.dp(16), u.dp(20));
+  checkRow.setOnClickListener(v -> {
    if (checking) return;
+   v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
    check(p, true, () -> {
     if (sp.isShowing() && sp.screen.equals("Software Update")) sp.rebuild();
    });
    sp.rebuild();
   });
-  actions.addView(sp.divider());
+  actions.addView(checkRow, -1, u.dp(52));
   sp.link(actions, "View Releases on GitHub", () -> {
    try {
     p.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + REPO + "/releases")));
