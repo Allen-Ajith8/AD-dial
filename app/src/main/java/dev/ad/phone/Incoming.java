@@ -123,14 +123,27 @@ final class Incoming {
      track.performLongClick();
     }
    };
+   void haptic(View v,boolean heavy){
+    try{
+     var vib=v.getContext().getSystemService(android.os.Vibrator.class);
+     if(vib!=null&&vib.hasVibrator()){
+      vib.vibrate(android.os.VibrationEffect.createPredefined(
+        heavy?android.os.VibrationEffect.EFFECT_HEAVY_CLICK:android.os.VibrationEffect.EFFECT_CLICK));
+      return;
+     }
+    }catch(RuntimeException ignored){}
+    v.performHapticFeedback(
+      heavy?HapticFeedbackConstants.CONFIRM:HapticFeedbackConstants.CONTEXT_CLICK,
+      HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+   }
    void answerNow(View v,float limit){
     if(answered)return;
     answered=true;
     tracking=false;
     v.removeCallbacks(decline);
-    v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+    haptic(v,true);
     Motion.springScale(handle,1f,Motion.STIFF_TAP,Motion.DAMP_TAP);
-    Motion.springToX(handle,limit);
+    Motion.txSpring(handle).to(limit,950f,0.88f);
     caption.setAlpha(0f);
     v.performClick();
    }
@@ -164,7 +177,7 @@ final class Incoming {
       handle.setTranslationX(x);caption.setAlpha(Math.max(0,1-2*x/limit));
       boolean nowArmed=limit>0&&x>=limit*.75f;
       if(nowArmed&&!armed){
-       v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+       haptic(v,false);
       }
       armed=nowArmed;
      }

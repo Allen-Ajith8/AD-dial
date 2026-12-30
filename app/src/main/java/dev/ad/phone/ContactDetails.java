@@ -33,7 +33,14 @@ final class ContactDetails extends Dialog {
  float downX,downY,lastX,velX;
  long lastTime;
  List<CallEntry> loadedCalls=List.of();
+ TextView starBtn;
  final Map<TextView,String> ringtoneLabels=new HashMap<>();
+ void updateStar(){
+  if(starBtn==null)return;
+  starBtn.setText(starred?"★":"☆");
+  starBtn.setTextColor(starred?0xffffd60a:u.white);
+  starBtn.setContentDescription(starred?"Remove from Favorites":"Add to Favorites");
+ }
  void refreshRingtones(){
   ringtoneLabels.forEach((label,key)->label.setText(RingSettings.title(p,key)));
  }
@@ -78,6 +85,17 @@ final class ContactDetails extends Dialog {
   back.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);closeAnimated();});
   toolbar.addView(back,u.dp(46),u.dp(46));
   toolbar.addView(new Space(p),new LinearLayout.LayoutParams(0,1,1));
+  starBtn=u.label("☆",22,u.white);
+  starBtn.setBackground(u.glass(tint()));
+  Motion.attachPress(starBtn,0.88f,0.78f);
+  starBtn.setVisibility(View.INVISIBLE);
+  starBtn.setOnClickListener(v->{
+   v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+   Motion.bounceIcon(starBtn);
+   toggleFavorite();
+  });
+  var slp=new LinearLayout.LayoutParams(u.dp(44),u.dp(44));slp.rightMargin=u.dp(8);
+  toolbar.addView(starBtn,slp);
   var editContact=u.label("Edit",16,u.white);editContact.setBackground(u.glass(tint()));
   Motion.attachPress(editContact,0.90f,0.78f);
   editContact.setVisibility(View.INVISIBLE);toolbar.addView(editContact,u.dp(74),u.dp(44));
@@ -109,7 +127,7 @@ final class ContactDetails extends Dialog {
    message.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);openSms(number);});
    var share=quick("share","share");
    share.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);showShareMenu(v);});
-   for(var action:new View[]{message,call,share}){
+   for(var action:new View[]{call,message,share}){
     var lp=new LinearLayout.LayoutParams(0,u.dp(64),1);
     if(actions.getChildCount()>0)lp.leftMargin=u.dp(9);
     actions.addView(action,lp);
@@ -175,10 +193,10 @@ final class ContactDetails extends Dialog {
    List<CallEntry> calls=new ArrayList<>();
    if(canCallLog){
     try(var c=p.getContentResolver().query(
-      CallLog.Calls.CONTENT_URI.buildUpon().appendQueryParameter("limit","200").build(),
+      CallLog.Calls.CONTENT_URI,
       new String[]{CallLog.Calls.NUMBER,CallLog.Calls.TYPE,CallLog.Calls.DATE,CallLog.Calls.DURATION,CallLog.Calls.NUMBER_PRESENTATION},
       null,null,CallLog.Calls.DATE+" DESC")){
-     while(c!=null&&c.moveToNext()&&calls.size()<15){
+     while(c!=null&&c.moveToNext()){
       if(c.getInt(4)!=1)continue;
       String cn=Core.safe(c.getString(0));
       if(cn.isBlank())continue;
@@ -197,8 +215,10 @@ final class ContactDetails extends Dialog {
     resolvedId=id;
     if(photo!=null)for(var pe:phones)CallPosters.remember(p,pe.raw(),id,photo);
     starred=finalStarred;
+    updateStar();
     if(photo!=null)displayPhoto(photo);
     if(!id.isBlank()){
+     if(starBtn!=null)starBtn.setVisibility(View.VISIBLE);
      editContact.setVisibility(View.VISIBLE);
      editContact.setOnClickListener(v->{
       v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -403,50 +423,46 @@ final class ContactDetails extends Dialog {
 
  void renderBottomActions(){
   actionsSlot.removeAllViews();
-  var card=card();
-  addActionRow(card,"Send Message",false,v->openSms(number));
-  card.addView(divider());
-  addActionRow(card,"Share Contact",false,this::showShareMenu);
   String filterNumber=CallFilter.key(p,number);
-  if(!filterNumber.isEmpty()&&!p.emergency(filterNumber)){
-   card.addView(divider());
-   boolean spam=CallFilter.list(p,"Spam").contains(filterNumber);
-   addActionRow(card,spam?"Remove spam warning":"Mark as spam on this phone",false,v->{
-    var set=CallFilter.list(p,"Spam");
-    if(spam)set.remove(filterNumber);else set.add(filterNumber);
-    CallFilter.prefs(p).edit().putStringSet("Spam",set).apply();
-    renderBottomActions();
-   });
-   card.addView(divider());
-   addActionRow(card,"Preferred Line",false,v->Lines.choose(p,filterNumber));
-   card.addView(divider());
-   addActionRow(card,"Call Notes",false,v->NumberTools.notes(p,filterNumber));
-   boolean blocked=CallFilter.list(p,"Blocklist").contains(filterNumber);
-   boolean allowed=CallFilter.list(p,"Allowlist").contains(filterNumber);
-   card.addView(divider());
-   addActionRow(card,"Block & Filter",false,v->{
-    var choices=new ArrayList<ActionSheet.Option>();
-    for(String type:List.of("Blocklist","Allowlist")){
-     boolean remove=type.equals("Blocklist")?blocked:allowed;
-     String label=remove?"Remove from "+type:"Add to "+type;
-     choices.add(ActionSheet.Option.of(label,()->{
-      CallFilter.put(p,type,filterNumber,!remove);
-      if(isShowing())renderBottomActions();
-      p.message(remove?"Removed from "+type:"Added to "+type);
-     }));
-    }
-    p.showSheet(new ActionSheet(p,filterNumber+" · "+(blocked?"Blocked":allowed?"Allowed":"Use call filters"),null,choices));
-   });
-  }
-  if(!resolvedId.isBlank()){
-   card.addView(divider());
-   addActionRow(card,starred?"Remove from Favorites":"Add to Favorites",true,v->toggleFavorite());
-  }
-  actionsSlot.addView(card,topMargin(14));
+  if(filterNumber.isEmpty()||p.emergency(filterNumber))return;
+
+  var prefsCard=card();
+  boolean spam=CallFilter.list(p,"Spam").contains(filterNumber);
+  addActionRow(prefsCard,"Preferred Line",false,u.white,v->Lines.choose(p,filterNumber));
+  prefsCard.addView(divider());
+  addActionRow(prefsCard,"Call Notes",false,u.white,v->NumberTools.notes(p,filterNumber));
+  prefsCard.addView(divider());
+  addActionRow(prefsCard,spam?"Remove Spam Warning":"Mark as Spam",true,spam?0xffff9f0a:u.white,v->{
+   var set=CallFilter.list(p,"Spam");
+   if(spam)set.remove(filterNumber);else set.add(filterNumber);
+   CallFilter.prefs(p).edit().putStringSet("Spam",set).apply();
+   renderBottomActions();
+  });
+  actionsSlot.addView(prefsCard,topMargin(14));
+
+  boolean blocked=CallFilter.list(p,"Blocklist").contains(filterNumber);
+  var blockCard=card();
+  addActionRow(blockCard,blocked?"Unblock this Caller":"Block this Caller",true,blocked?u.blue:0xffff453a,v->{
+   String title=blocked?"Unblock "+name+"?":"Block "+name+"?";
+   String note=blocked?"You will start receiving calls from this number again.":"You will not receive calls from this number.";
+   p.showSheet(new ActionSheet(p,title+"\n"+note,null,List.of(
+     blocked
+       ?ActionSheet.Option.of("Unblock Caller",()->{
+         CallFilter.put(p,"Blocklist",filterNumber,false);
+         if(isShowing())renderBottomActions();
+         p.message("Caller unblocked");
+        })
+       :ActionSheet.Option.destructive("Block Caller",()->{
+         CallFilter.put(p,"Blocklist",filterNumber,true);
+         if(isShowing())renderBottomActions();
+         p.message("Caller blocked");
+        }))));
+  });
+  actionsSlot.addView(blockCard,topMargin(14));
  }
 
- void addActionRow(LinearLayout card,String title,boolean last,View.OnClickListener click){
-  var tv=u.label(title,16,u.blue);
+ void addActionRow(LinearLayout card,String title,boolean last,int color,View.OnClickListener click){
+  var tv=u.label(title,16,color);
   tv.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
   tv.setPadding(u.dp(16),0,u.dp(16),0);
   Motion.attachRow(tv,u.highlight,u.dp(last?18:8));
@@ -481,6 +497,7 @@ final class ContactDetails extends Dialog {
     if(p.isDestroyed())return;
     if(!success){p.message("Couldn’t update Favorites. Reopen the contact and try again.");return;}
     starred=next;
+    updateStar();
     if(isShowing())renderBottomActions();
     p.reload();
     p.message(next?"Added to Favorites":"Removed from Favorites");

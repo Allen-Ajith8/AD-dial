@@ -28,6 +28,12 @@ class Ui {
  ImageView searchBtn;
  int lastTab=-1,activeTab=-1;
  String lastFilterTitle="";
+ String callFilter="Calls";
+ boolean selecting;
+ final Set<String> selectedRowIds=new LinkedHashSet<>();
+ LinearLayout selectBar;
+ TextView selectCount,selectAllBtn;
+ int listStart,listEnd;
  boolean wasActive=false,wasIncoming=false,wasTones=false;
  EditText keypadDigits;
  TextView keypadSub;
@@ -250,6 +256,7 @@ class Ui {
     }
    }
    boolean crossFade=tabChanged||filterChanged;
+   if(tabChanged&&selecting)exitSelect();
    if(wasActive||tabBar==null||contentStage==null||glassStage==null){
     root.removeAllViews();
     root.setContentDescription(null);
@@ -305,6 +312,7 @@ class Ui {
     }
     if(line.equals("list")){
      int start=i+1,end=Arrays.asList(rows).indexOf("stop");i=end;
+     listStart=start;listEnd=end;
      list=new ListView(p);list.setDivider(null);list.setVerticalScrollBarEnabled(false);
      list.setClipToPadding(false);list.setPadding(0,0,newTab==1?dp(26):0,dp(90));
      list.setOnScrollListener(new AbsListView.OnScrollListener(){
@@ -312,6 +320,59 @@ class Ui {
       public void onScroll(AbsListView view,int first,int visible,int total){if(glassStage!=null)glassStage.invalidate();}
      });
      list.setAdapter(new PageAdapter(rows,start,end));
+     if(newTab==0){
+      list.setOnTouchListener(new View.OnTouchListener(){
+       int startPos=-1,lastPos=-1;
+       boolean targetAdd=true,dragging=false;
+       float downY;
+       final int slop=ViewConfiguration.get(p).getScaledTouchSlop();
+       String rowIdsAt(int pos){
+        int idx=listStart+pos;
+        if(pos<0||idx<listStart||idx>=listEnd||idx>=rows.length)return null;
+        String[] f=rows[idx].split("\t",-1);
+        return (f.length>6&&(f[0].equals("person")||f[0].equals("miss"))&&!f[6].isEmpty())?f[6]:null;
+       }
+       public boolean onTouch(View v,MotionEvent e){
+        if(!selecting)return false;
+        int act=e.getActionMasked();
+        int pos=list.pointToPosition((int)e.getX(),(int)e.getY());
+        if(act==MotionEvent.ACTION_DOWN){
+         downY=e.getY();startPos=pos;lastPos=pos;dragging=false;
+         String rid=rowIdsAt(pos);
+         if(rid!=null)targetAdd=!selectedRowIds.contains(rid);
+         return false;
+        }
+        if(act==MotionEvent.ACTION_MOVE){
+         if(!dragging&&startPos>=0&&Math.abs(e.getY()-downY)>slop&&pos!=startPos){
+          dragging=true;
+          if(list.getParent()!=null)list.getParent().requestDisallowInterceptTouchEvent(true);
+          String sid=rowIdsAt(startPos);
+          if(sid!=null){if(targetAdd)selectedRowIds.add(sid);else selectedRowIds.remove(sid);}
+          lastPos=startPos;
+          list.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+          refreshSelectList();updateSelectBar();
+         }
+         if(dragging&&pos>=0&&pos!=lastPos){
+          int lo=Math.min(lastPos,pos),hi=Math.max(lastPos,pos);
+          for(int k=lo;k<=hi;k++){
+           String rid=rowIdsAt(k);
+           if(rid!=null){if(targetAdd)selectedRowIds.add(rid);else selectedRowIds.remove(rid);}
+          }
+          lastPos=pos;
+          list.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+          refreshSelectList();updateSelectBar();
+          return true;
+         }
+         return dragging;
+        }
+        if(act==MotionEvent.ACTION_UP||act==MotionEvent.ACTION_CANCEL){
+         boolean was=dragging;dragging=false;startPos=-1;lastPos=-1;
+         return was;
+        }
+        return false;
+       }
+      });
+     }
      if(newTab==1){
       var listWrap=new FrameLayout(p);
       listWrap.addView(list,new FrameLayout.LayoutParams(-1,-1));
@@ -474,15 +535,28 @@ class Ui {
    boolean selected=f[0].equals("selected");
    int color=selected?blue:white;
    if(f[1].equals("Search")){
-    searchBtn=image("Search","Search",22,color);
-    searchBtn.setBackground(glass(selected?glassSearchSelected():glassBarTint()));searchBtn.setElevation(dp(6));bind(searchBtn,f[2]);
+    searchBtn=image("settings","Dialer settings",22,white);
+    searchBtn.setBackground(glass(glassBarTint()));searchBtn.setElevation(dp(6));
+    Motion.attachPress(searchBtn,0.88f,0.78f);
+    searchBtn.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.settings();});
     var lp=new LinearLayout.LayoutParams(dp(56),dp(56));lp.leftMargin=dp(12);tabBar.addView(searchBtn,lp);
    }else if(idx<3){
     var tab=new LinearLayout(p);tab.setOrientation(1);tab.setGravity(17);
     var icon=image(f[1],null,22,color);
     tab.addView(icon,-1,dp(26));
     var title=label(f[1],12,color);title.setTypeface(Typeface.DEFAULT);tab.addView(title);
-    tab.setSelected(selected);bind(tab,f[2]);
+    tab.setSelected(selected);
+    final int tabIdx=idx;
+    final String tabAction=f[2];
+    Motion.attachPress(tab,0.91f,0.76f);
+    tab.setOnClickListener(a->{
+     a.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+     if(tabIdx==activeTab&&list!=null){
+      list.smoothScrollToPositionFromTop(0,0,220);
+     }else{
+      p.dispatch(tabAction);
+     }
+    });
     tabItems[idx]=tab;tabIcons[idx]=icon;tabLabels[idx]=title;
     pillTabs.addView(tab,new LinearLayout.LayoutParams(0,-1,1));
     idx++;
@@ -517,10 +591,8 @@ class Ui {
    tabLabels[i].setTextColor(color);
   }
   if(searchBtn!=null){
-   boolean s=(newTab==3);
-   searchBtn.setImageDrawable(new Glyph("Search",s?blue:white,dp(22)));
-   searchBtn.setBackground(glass(s?glassSearchSelected():glassBarTint()));
-   if(animate&&s)Motion.bounceIcon(searchBtn);
+   searchBtn.setImageDrawable(new Glyph("settings",white,dp(22)));
+   searchBtn.setBackground(glass(glassBarTint()));
   }
   int tabW=pillTabs.getWidth()/3;
   if(newTab<3){
@@ -599,36 +671,15 @@ class Ui {
    panel.addView(item,-1,dp(48));
   }
   panel.addView(new Space(p),-1,dp(6));
-  for(String action:new String[]{"Edit Recents","History","Block & Filter","Manage Contacts","Settings"}){
-   var item=label(action,16,white);item.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-   item.setPadding(dp(12),0,0,0);Motion.attachRow(item,highlight,dp(14));
-   item.setOnClickListener(v->{
-    popup.dismiss();
-    if(active)return;
-    switch(action){
-     case "Edit Recents" -> RecentEditor.show(p);
-     case "Manage Contacts" -> p.showSheet(new ActionSheet(p,"Manage Contacts",null,List.of(
-      ActionSheet.Option.of("View & Edit Contacts",()->p.dispatch("tab:1")),
-      ActionSheet.Option.of("New Contact",()->p.editContact("","","")),
-      ActionSheet.Option.of("Review Duplicates",()->Duplicates.review(p)),
-      ActionSheet.Option.of("Groups & Bulk Share",()->ContactLists.open(p,null)),
-      ActionSheet.Option.of("Contact Accounts",()->{
-       try{p.startActivity(new android.content.Intent(android.provider.Settings.ACTION_SYNC_SETTINGS)
-        .putExtra(android.provider.Settings.EXTRA_AUTHORITIES,new String[]{android.provider.ContactsContract.AUTHORITY}));}
-       catch(RuntimeException e){p.message("Account settings unavailable");}
-      }),
-      ActionSheet.Option.of("Contacts App",()->{
-       try{p.startActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN)
-        .addCategory(android.content.Intent.CATEGORY_APP_CONTACTS));}
-       catch(RuntimeException unavailable){p.dispatch("tab:1");}
-      }))));
-     case "History","Block & Filter" -> {p.settings();if(p.settingsPage!=null)p.settingsPage.navigate(action);}
-     default -> p.settings();
-    }
-   });
-   panel.addView(item,-1,dp(46));
-  }
-  popup.showAsDropDown(anchor,0,dp(8),Gravity.END);
+  var blockItem=label("Block & Filter",16,white);blockItem.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+  blockItem.setPadding(dp(12),0,0,0);Motion.attachRow(blockItem,highlight,dp(14));
+  blockItem.setOnClickListener(v->{
+   popup.dismiss();
+   if(active)return;
+   p.settings();if(p.settingsPage!=null)p.settingsPage.navigate("Block & Filter");
+  });
+  panel.addView(blockItem,-1,dp(46));
+  popup.showAsDropDown(anchor,0,dp(6),Gravity.START);
   panel.post(()->Motion.springPopIn(panel));
  }
  View avatar(String name,int size){
@@ -680,9 +731,114 @@ class Ui {
   }
   return sc;
  }
+ List<String> allRecentIds(){
+  List<String> out=new ArrayList<>();
+  for(int i=listStart;i<listEnd&&i<rows.length;i++){
+   String[] f=rows[i].split("\t",-1);
+   if(f.length>6&&(f[0].equals("person")||f[0].equals("miss"))&&!f[6].isEmpty())out.add(f[6]);
+  }
+  return out;
+ }
+ void enterSelect(String ids){
+  selecting=true;
+  selectedRowIds.clear();
+  selectedRowIds.add(ids);
+  showSelectBar();
+  refreshSelectList();
+ }
+ void exitSelect(){
+  selecting=false;
+  selectedRowIds.clear();
+  if(selectBar!=null){
+   if(glassStage!=null)glassStage.removeView(selectBar);
+   selectBar=null;
+  }
+  if(tabBar!=null)tabBar.setVisibility(View.VISIBLE);
+  refreshSelectList();
+ }
+ void refreshSelectList(){
+  if(list!=null&&list.getAdapter() instanceof BaseAdapter ba)ba.notifyDataSetChanged();
+ }
+ void updateSelectBar(){
+  if(selectCount!=null)selectCount.setText(selectedRowIds.size()+" selected");
+  if(selectAllBtn!=null){
+   int total=allRecentIds().size();
+   selectAllBtn.setText(total>0&&selectedRowIds.size()>=total?"None":"All");
+  }
+ }
+ void showSelectBar(){
+  if(glassStage==null)return;
+  if(selectBar!=null)glassStage.removeView(selectBar);
+  if(tabBar!=null)tabBar.setVisibility(View.GONE);
+  selectBar=new LinearLayout(p);
+  selectBar.setGravity(Gravity.CENTER_VERTICAL);
+  selectBar.setPadding(dp(12),dp(10),dp(12),dp(10));
+  var barBg=rounded(dark?0xee1e1e24:0xf5ffffff,30);
+  barBg.setStroke(1,dark?0x38ffffff:0x1e000000);
+  var inner=new LinearLayout(p);
+  inner.setGravity(Gravity.CENTER_VERTICAL);
+  inner.setBackground(barBg);
+  inner.setElevation(dp(12));
+  inner.setPadding(dp(10),0,dp(10),0);
+
+  var cancel=label("Cancel",15,white);
+  Motion.attachPress(cancel,0.92f,0.8f);
+  cancel.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);exitSelect();});
+  inner.addView(cancel,dp(64),dp(48));
+
+  selectCount=label(selectedRowIds.size()+" selected",15,white);
+  selectCount.setTypeface(Typeface.DEFAULT_BOLD);
+  inner.addView(selectCount,new LinearLayout.LayoutParams(0,dp(48),1));
+
+  selectAllBtn=label("All",15,blue);
+  Motion.attachPress(selectAllBtn,0.92f,0.8f);
+  selectAllBtn.setOnClickListener(v->{
+   v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+   var all=allRecentIds();
+   if(selectedRowIds.size()>=all.size())selectedRowIds.clear();
+   else selectedRowIds.addAll(all);
+   refreshSelectList();updateSelectBar();
+  });
+  inner.addView(selectAllBtn,dp(52),dp(48));
+
+  var del=label("Delete",15,0xffff453a);
+  del.setTypeface(Typeface.DEFAULT_BOLD);
+  Motion.attachPress(del,0.92f,0.8f);
+  del.setOnClickListener(v->{
+   if(selectedRowIds.isEmpty()){p.message("No calls selected.");return;}
+   var allIds=new LinkedHashSet<String>();
+   for(String group:selectedRowIds)Collections.addAll(allIds,group.split(","));
+   v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+   p.showSheet(new ActionSheet(p,"Delete "+allIds.size()+" call log entries?",null,List.of(
+    ActionSheet.Option.destructive("Delete",()->{
+     String joined=String.join(",",allIds);
+     exitSelect();
+     p.deleteCalls(joined);
+    }))));
+  });
+  inner.addView(del,dp(68),dp(48));
+
+  selectBar.addView(inner,-1,dp(58));
+  glassStage.addView(selectBar,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+  updateSelectBar();
+ }
  View contact(String[] f){
   var r=new LinearLayout(p);r.setGravity(Gravity.CENTER_VERTICAL);
-  r.setPadding(dp(8),dp(8),dp(8),dp(8));r.addView(avatar(f[1],40),dp(40),dp(40));
+  r.setPadding(dp(8),dp(8),dp(8),dp(8));
+  boolean swipeable=(f[0].equals("person")||f[0].equals("miss"))&&f.length>6&&!f[6].isEmpty();
+  boolean isSelected=swipeable&&selecting&&selectedRowIds.contains(f[6]);
+  if(swipeable&&selecting){
+   var check=label(isSelected?"✓":"",16,Color.WHITE);
+   check.setTypeface(Typeface.DEFAULT_BOLD);
+   var cbg=rounded(isSelected?blue:Color.TRANSPARENT,20);
+   if(!isSelected)cbg.setStroke(dp(2),dark?0x66ffffff:0x44000000);
+   check.setBackground(cbg);
+   r.addView(check,dp(32),dp(32));
+   var spacer=new Space(p);
+   r.addView(spacer,dp(8),1);
+  }else{
+   r.addView(avatar(f[1],40),dp(40),dp(40));
+  }
   var box=new LinearLayout(p);box.setOrientation(1);box.setPadding(dp(12),0,dp(4),0);
   String title=(f.length>5&&!f[5].isEmpty())?f[1]+" ("+f[5]+")":f[1];
   var name=label(title,16,f[0].equals("miss")?0xffff453a:white);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
@@ -693,13 +849,23 @@ class Ui {
    var call=image("Calls","Call "+f[1],16,white);call.setBackground(glass(surface));
    bind(call,"call:"+f[2]);r.addView(call,dp(40),dp(40));
   }
-  boolean swipeable=(f[0].equals("person")||f[0].equals("miss"))&&f.length>6&&!f[6].isEmpty();
-  if(!swipeable){
+  boolean rowSwipeable=(f[0].equals("person")||f[0].equals("miss"))&&f.length>6&&!f[6].isEmpty();
+  if(!rowSwipeable){
    Motion.attachRow(r,highlight,dp(16));
    r.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);v.postDelayed(()->p.showDetails(f),45);});
    return r;
   }
   String ids=f[6];
+  if(selecting){
+   r.setBackground(isSelected?rounded(dark?0x30007aff:0x1a007aff,16):null);
+   r.setOnClickListener(v->{
+    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+    if(selectedRowIds.contains(ids))selectedRowIds.remove(ids);
+    else selectedRowIds.add(ids);
+    refreshSelectList();updateSelectBar();
+   });
+   return r;
+  }
   var wrap=new FrameLayout(p);
   var del=label("Delete",15,Color.WHITE);
   del.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
@@ -726,6 +892,12 @@ class Ui {
    if(r.getTranslationX()<-dp(20)){Motion.springToX(r,0f);return;}
    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
    v.postDelayed(()->p.showDetails(f),45);
+  });
+  r.setOnLongClickListener(v->{
+   if(r.getTranslationX()<-dp(20))return false;
+   v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+   enterSelect(ids);
+   return true;
   });
   r.setOnTouchListener(new View.OnTouchListener(){
    float downX,downY,startTx;
@@ -873,23 +1045,27 @@ class Ui {
   if(line.startsWith("title\t")){
    String[] f=line.split("[\t|]");
    var title=label(f[1],32,white);title.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);title.setTypeface(Typeface.DEFAULT_BOLD);
+   title.setOnClickListener(btn->{
+    if(list!=null){
+     btn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+     list.smoothScrollToPositionFromTop(0,0,220);
+    }
+   });
    r.addView(title,new LinearLayout.LayoutParams(0,dp(64),1));
    if(f.length>2){
     if(f[4].equals("menu")){
-     var settings=image("settings","Dialer settings",21,white);
-     settings.setBackground(glass(surface));
-     Motion.attachPress(settings,0.88f,0.78f);
-     settings.setOnClickListener(v->p.settings());
-     var lp=new LinearLayout.LayoutParams(dp(46),dp(46));lp.rightMargin=dp(10);
-     r.addView(settings,lp);
+     callFilter=f[3];
+     var searchTop=image("Search","Search",20,white);
+     searchTop.setBackground(glass(surface));searchTop.setElevation(dp(3));
+     Motion.attachPress(searchTop,0.88f,0.78f);
+     searchTop.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);p.dispatch("tab:3");});
+     r.addView(searchTop,dp(46),dp(46));
+    }else{
+     var button=image(f[4],"Add contact",18,white);
+     button.setBackground(glass(surface));button.setElevation(dp(3));
+     bind(button,f[4]);
+     r.addView(button,dp(46),dp(46));
     }
-    var button=image(f[4],f[4].equals("menu")?"Filter calls":"Add contact",18,white);
-    button.setBackground(glass(surface));button.setElevation(dp(3));
-    if(f[4].equals("menu")){
-     Motion.attachPress(button,0.88f,0.78f);
-     button.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);menu(v,f[3]);});
-    }else bind(button,f[4]);
-    r.addView(button,dp(46),dp(46));
    }
    return r;
   }
@@ -900,7 +1076,19 @@ class Ui {
    int h=42,w=0,margin=3;float weight=1;
    switch(kind){
     case "section":
-     v.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);v.setTypeface(Typeface.DEFAULT_BOLD);v.setTextSize(22);h=46;break;
+     if(text.equals("Recents")){
+      String suffix=callFilter.equals("Missed")?" · Missed":callFilter.equals("Unknown")?" · Unknown":"";
+      v.setText("Recents"+suffix+" ▾");
+      v.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);v.setTypeface(Typeface.DEFAULT_BOLD);v.setTextSize(22);
+      v.setContentDescription("Filter calls");
+      Motion.attachPress(v,0.95f,0.8f);
+      v.setOnClickListener(btn->{btn.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);menu(btn,callFilter);});
+      w=-2;weight=0;h=46;
+      r.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+     }else{
+      v.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);v.setTypeface(Typeface.DEFAULT_BOLD);v.setTextSize(22);h=46;
+     }
+     break;
     case "center":
      digits=text;h=52;
      if(buildingKeypad){
