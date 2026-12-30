@@ -276,6 +276,7 @@ final class SettingsPage extends Dialog {
    hint(type.equals("Prefixes")?"Match the start of a number including its country code, such as +44. Indian numbers use +91 on Indian networks.":"Adding a number moves it out of the other list.");
    return;
   }
+  if(screen.equals("Software Update")){Updater.renderScreen(this);return;}
   if(screen.equals("Recordings")){Recordings.load(this);return;}
   if(screen.equals("Call Recording")){
    link(group("LIBRARY"),"Recordings",()->navigate("Recordings"));
@@ -508,6 +509,11 @@ final class SettingsPage extends Dialog {
   // About
   body.addView(sectionHeader("ABOUT"));
   var aboutCard = card();
+  boolean hasUpdate = Updater.hasUpdate(p);
+  addRow(aboutCard, "Software Update",
+    hasUpdate ? "Update" : "v" + Updater.currentVersion(p),
+    true, false, () -> navigate("Software Update"));
+  aboutCard.addView(divider());
   addRow(aboutCard, "License", "MIT", true, false, () -> showInfoDialog(
     "License",
     "MIT License\n\nCopyright (c) 2026 Allen Ajith\n\n"

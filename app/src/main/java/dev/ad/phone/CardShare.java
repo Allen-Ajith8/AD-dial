@@ -53,11 +53,19 @@ public final class CardShare extends ContentProvider {
  }
  private File resolve(Uri uri){
   var parts=uri.getPathSegments();
+  if(parts.size()==2&&"update".equals(parts.get(0))&&"AD-Phone-update.apk".equals(parts.get(1))){
+   File apk=Updater.apkFile(getContext());
+   return apk.isFile()?apk:null;
+  }
   if(parts.size()!=2||!parts.get(0).matches("[0-9a-f-]{36}")||!"Contact.vcf".equals(parts.get(1)))return null;
   File file=new File(directory(getContext()),parts.get(0));
   return file.isFile()&&file.lastModified()>=System.currentTimeMillis()-TTL?file:null;
  }
- public String getType(Uri uri){return MIME;}
+ public String getType(Uri uri){
+  var parts=uri.getPathSegments();
+  if(parts.size()==2&&"update".equals(parts.get(0)))return "application/vnd.android.package-archive";
+  return MIME;
+ }
  public ParcelFileDescriptor openFile(Uri uri,String mode)throws FileNotFoundException{
   File file=resolve(uri);
   if(!"r".equals(mode)||file==null)throw new FileNotFoundException();
@@ -70,7 +78,7 @@ public final class CardShare extends ContentProvider {
   if(f!=null){
    var row=cursor.newRow();
    for(String col:projection){
-    if(OpenableColumns.DISPLAY_NAME.equals(col))row.add("Contact.vcf");
+    if(OpenableColumns.DISPLAY_NAME.equals(col))row.add(f.getName().endsWith(".apk")?"AD-Phone-update.apk":"Contact.vcf");
     else if(OpenableColumns.SIZE.equals(col))row.add(f.length());
     else row.add(null);
    }

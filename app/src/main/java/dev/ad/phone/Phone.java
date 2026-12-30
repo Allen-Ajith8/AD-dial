@@ -173,7 +173,10 @@ public class Phone extends Activity {
    var in=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
    v.setPadding(ui.dp(16)+in.left,in.top+ui.dp(6),in.right+ui.dp(16),in.bottom);return w;
   });
-  if(b==null)receive(getIntent());
+  if(b==null){
+   receive(getIntent());
+   Updater.checkInBackground(this);
+  }
   else openedCallId=b.getLong("openedCallId");
  }
  protected void onSaveInstanceState(Bundle state){
@@ -199,6 +202,17 @@ public class Phone extends Activity {
   if("dev.ad.phone.SHOW".equals(i.getAction())){
    if(Telecom.instance!=null)openedCallId=Telecom.instance.id;
    finishAdd(false);
+  }
+  if(Updater.OPEN_ACTION.equals(i.getAction())){
+   ui.root.post(()->{
+    if(!isDestroyed()){
+     if(settingsPage==null||!settingsPage.isShowing()){
+      settingsPage=new SettingsPage(this);
+      settingsPage.show();
+     }
+     settingsPage.navigate("Software Update");
+    }
+   });
   }
   if(CallAlerts.VIEW_MISSED.equals(i.getAction())){
    if(details!=null)details.dismiss();
