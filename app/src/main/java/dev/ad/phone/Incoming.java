@@ -115,23 +115,35 @@ final class Incoming {
   track.setOnTouchListener(new View.OnTouchListener(){
    final int slop=ViewConfiguration.get(track.getContext()).getScaledTouchSlop();
    float downX,downY,offset;
-   boolean tracking,moved,second;
+   boolean tracking,moved,second,answered;
    long lastUp=-1;
    final Runnable decline=()->{
-    if(tracking&&!moved&&track.isShown()&&track.hasWindowFocus()){
+    if(tracking&&!moved&&!answered&&track.isShown()&&track.hasWindowFocus()){
      tracking=false;
      track.performLongClick();
     }
    };
+   void answerNow(View v,float limit){
+    if(answered)return;
+    answered=true;
+    tracking=false;
+    v.removeCallbacks(decline);
+    v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+    Motion.springScale(handle,1f,Motion.STIFF_TAP,Motion.DAMP_TAP);
+    Motion.springToX(handle,limit);
+    caption.setAlpha(0f);
+    v.performClick();
+   }
    public boolean onTouch(View v,MotionEvent e){
     int event=e.getActionMasked();
     float limit=v.getWidth()-handle.getWidth()-2*handle.getLeft();
+    if(answered)return true;
     if(event==MotionEvent.ACTION_DOWN){
      v.removeCallbacks(decline);
      downX=e.getX();downY=e.getY();
      float dx=downX-handle.getX()-handle.getWidth()/2f;
      float dy=downY-handle.getY()-handle.getHeight()/2f;
-     tracking=limit>0&&Math.hypot(dx,dy)<=handle.getWidth()/2f;
+     tracking=limit>0&&Math.hypot(dx,dy)<=handle.getWidth()*0.75f;
      moved=false;
      second=lastUp>=0&&e.getEventTime()-lastUp<=ViewConfiguration.getDoubleTapTimeout();
      lastUp=-1;
@@ -143,20 +155,27 @@ final class Incoming {
      return true;
     }
     if(!tracking)return true;
-    if(event==MotionEvent.ACTION_MOVE||event==MotionEvent.ACTION_UP){
+    if(event==MotionEvent.ACTION_MOVE){
      if(Math.hypot(e.getX()-downX,e.getY()-downY)>slop)moved=true;
      if(moved){
       v.removeCallbacks(decline);
       float x=Math.max(0,Math.min(limit,offset+e.getX()-downX));
       handle.setTranslationX(x);caption.setAlpha(Math.max(0,1-2*x/limit));
+      if(limit>0&&x>=limit*.82f){
+       answerNow(v,limit);
+      }
      }
-     if(event==MotionEvent.ACTION_MOVE)return true;
+     return true;
     }
     tracking=false;
     v.removeCallbacks(decline);
     if(event==MotionEvent.ACTION_UP){
-     if(moved&&handle.getTranslationX()>=limit*.83f){
-      v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);v.performClick();
+     if(moved&&limit>0){
+      float x=Math.max(0,Math.min(limit,offset+e.getX()-downX));
+      if(x>=limit*.72f){
+       answerNow(v,limit);
+       return true;
+      }
      }else if(!moved){
       if(second)v.performLongClick();
       else lastUp=e.getEventTime();
