@@ -34,7 +34,7 @@ final class GlassStage extends FrameLayout {
  }
 
  private boolean boundsInStage(View target, RectF out) {
-  if (target == null || target.getVisibility() != VISIBLE || target.getAlpha() <= 0.01f) return false;
+  if (target == null || !target.isShown() || target.getVisibility() != VISIBLE || target.getAlpha() <= 0.01f) return false;
   int tw = target.getWidth(), th = target.getHeight();
   if (tw <= 0 || th <= 0) return false;
   float x = 0f, y = 0f;
@@ -95,8 +95,17 @@ final class GlassStage extends FrameLayout {
   backdrop.endRecording();
 
   canvas.drawRenderNode(backdrop);
-  drawBlurredBehind(canvas, pill);
-  drawBlurredBehind(canvas, search);
-  drawChild(canvas, overlay, getDrawingTime());
+  long drawingTime = getDrawingTime();
+  if (overlay.getVisibility() == VISIBLE) {
+   drawBlurredBehind(canvas, pill);
+   drawBlurredBehind(canvas, search);
+   drawChild(canvas, overlay, drawingTime);
+  }
+  for (int i = 0; i < getChildCount(); i++) {
+   View child = getChildAt(i);
+   if (child != content && child != overlay && child.getVisibility() == VISIBLE) {
+    drawChild(canvas, child, drawingTime);
+   }
+  }
  }
 }

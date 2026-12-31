@@ -30,6 +30,8 @@ class Ui {
  String lastFilterTitle="";
  String callFilter="Calls";
  boolean selecting;
+ boolean selectBackRegistered;
+ final android.window.OnBackInvokedCallback cancelSelect=()->exitSelect();
  final Set<String> selectedRowIds=new LinkedHashSet<>();
  LinearLayout selectBar;
  TextView selectCount,selectAllBtn;
@@ -260,6 +262,7 @@ class Ui {
    boolean crossFade=tabChanged||filterChanged;
    if(tabChanged&&selecting)exitSelect();
    if(wasActive||tabBar==null||contentStage==null||glassStage==null){
+    if(selecting)exitSelect();
     root.removeAllViews();
     root.setContentDescription(null);
     glassStage=new GlassStage(p);
@@ -462,6 +465,7 @@ class Ui {
    return;
   }
   rows=next;digits="";
+  if(selecting)exitSelect();
   boolean prevActive=wasActive,prevIncoming=wasIncoming,prevTones=wasTones;
   tabBar=null;glassStage=null;contentStage=null;currentPage=null;lastTab=-1;activeTab=-1;lastFilterTitle="";keypadDigits=null;keypadSub=null;keypadErase=null;lastBanner="";buildingKeypad=false;
   list=null;input=null;indexBar=null;root.removeAllViews();
@@ -914,6 +918,10 @@ class Ui {
  }
  void enterSelect(String ids){
   selecting=true;
+  if(!selectBackRegistered){
+   p.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,cancelSelect);
+   selectBackRegistered=true;
+  }
   selectedRowIds.clear();
   selectedRowIds.add(ids);
   showSelectBar();
@@ -921,12 +929,17 @@ class Ui {
  }
  void exitSelect(){
   selecting=false;
+  if(selectBackRegistered){
+   p.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(cancelSelect);
+   selectBackRegistered=false;
+  }
   selectedRowIds.clear();
   if(selectBar!=null){
    if(glassStage!=null)glassStage.removeView(selectBar);
    selectBar=null;
   }
   if(tabBar!=null)tabBar.setVisibility(View.VISIBLE);
+  if(glassStage!=null)glassStage.invalidate();
   refreshSelectList();
  }
  void refreshSelectList(){
@@ -944,11 +957,13 @@ class Ui {
   if(selectBar!=null)glassStage.removeView(selectBar);
   if(tabBar!=null)tabBar.setVisibility(View.GONE);
   selectBar=new LinearLayout(p);
+  selectBar.setClickable(true);
   selectBar.setGravity(Gravity.CENTER_VERTICAL);
   selectBar.setPadding(dp(12),dp(10),dp(12),dp(10));
   var barBg=rounded(dark?0xee1e1e24:0xf5ffffff,30);
   barBg.setStroke(1,dark?0x38ffffff:0x1e000000);
   var inner=new LinearLayout(p);
+  inner.setClickable(true);
   inner.setGravity(Gravity.CENTER_VERTICAL);
   inner.setBackground(barBg);
   inner.setElevation(dp(12));
@@ -993,6 +1008,7 @@ class Ui {
 
   selectBar.addView(inner,-1,dp(58));
   glassStage.addView(selectBar,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+  glassStage.invalidate();
   updateSelectBar();
  }
  View contact(String[] f){
@@ -1018,7 +1034,7 @@ class Ui {
   name.setGravity(Gravity.START);box.addView(name,-1,dp(24));
   var detail=label(f[3],14,grey);detail.setGravity(Gravity.START);box.addView(detail,-1,dp(21));
   r.addView(box,new LinearLayout.LayoutParams(0,-2,1));
-  if(!f[2].isEmpty()){
+  if(!f[2].isEmpty()&&!(swipeable&&selecting)){
    var call=image("Calls","Call "+f[1],16,white);call.setBackground(glass(surface));
    bind(call,"call:"+f[2]);r.addView(call,dp(40),dp(40));
   }
