@@ -703,7 +703,7 @@ class Ui {
   if(keypadResults==null)return;
   keypadResults.removeAllViews();
   String q=typed==null?"":typed.replaceAll("[^0-9]","");
-  int matchGreen=dark?0xff30d158:0xff1e9e42;
+  int matchGreen=blue;
   boolean hasMatch=false,hasAdd=false;
   for(String line:lines){
    if(line.startsWith("match\t"))hasMatch=true;
@@ -1388,7 +1388,7 @@ class Ui {
     r.addView(slot,dp(column),dp(pitch));
     continue;
    }
-   int vertical=dp(4);
+   int vertical=(buildingKeypad&&kind.equals("center"))?dp(30):dp(4);
    lp.setMargins(dp(margin),vertical,dp(margin),vertical);r.addView(control,lp);
   }
   return r;

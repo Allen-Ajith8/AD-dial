@@ -28,7 +28,7 @@ Remove-Item -Recurse -Force "$dest/assets/*" -ErrorAction SilentlyContinue
 Get-ChildItem app/src/main/assets | Where-Object { $_.Name -notin @('depth.tflite','matte.tflite') } | Copy-Item -Destination "$dest/assets" -Recurse
 . ./vendor/runtime.ps1
 & "$bt\aapt2.exe" compile --dir app/src/main/res -o "$dest/resources.zip"
-& "$bt\aapt2.exe" link "$dest/resources.zip" -0 tflite -A "$dest/assets" @fixtures -I $android --manifest $manifest -o "$dest/base.apk" --min-sdk-version 34 --target-sdk-version 35 --version-code 9 --version-name 0.4.2
+& "$bt\aapt2.exe" link "$dest/resources.zip" -0 tflite -A "$dest/assets" @fixtures -I $android --manifest $manifest -o "$dest/base.apk" --min-sdk-version 34 --target-sdk-version 35 --version-code 10 --version-name 0.4.3
 javac -encoding UTF-8 -source 17 -target 17 -classpath "$android;$($deps -join ';')" -d "$dest/classes" @sources
 jar cf "$dest/code.jar" -C "$dest/classes" .
 java -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --min-api 34 --lib $android --output "$dest/dex" "$dest/code.jar" @deps
