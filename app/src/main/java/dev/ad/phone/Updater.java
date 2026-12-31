@@ -96,11 +96,16 @@ final class Updater {
  }
 
  private static HttpURLConnection open(String rawUrl, String accept) throws IOException {
+  return open(rawUrl, accept, "GET");
+ }
+
+ private static HttpURLConnection open(String rawUrl, String accept, String method) throws IOException {
   String target = rawUrl;
   for (int redirects = 0; redirects < 6; redirects++) {
    URL url = new URL(target);
    if (!allowedHost(url)) throw new IOException("Blocked untrusted host: " + url.getHost());
    var conn = (HttpURLConnection) url.openConnection();
+   conn.setRequestMethod(method);
    conn.setInstanceFollowRedirects(false);
    conn.setConnectTimeout(10000);
    conn.setReadTimeout(20000);
@@ -148,7 +153,7 @@ final class Updater {
    String apkUrl = "https://github.com/" + REPO + "/releases/download/" + tag + "/AD-Phone.apk";
    long size = 0;
    try {
-    var head = open(apkUrl, "application/octet-stream");
+    var head = open(apkUrl, "application/octet-stream", "HEAD");
     try {
      long cl = head.getContentLengthLong();
      if (cl > 0) size = cl;
@@ -160,6 +165,25 @@ final class Updater {
   } finally {
    conn.disconnect();
   }
+ }
+
+ private static Release saveFallbackRelease(Context app, Release web) {
+  Release prev = cached(app);
+  boolean sameTag = prev != null && web.tag().equalsIgnoreCase(prev.tag());
+  if (sameTag && prev.notes() != null && !prev.notes().isBlank()) {
+   web = new Release(web.tag(), prev.notes(), web.apkUrl(), web.assetName(),
+     web.sizeBytes() > 0 ? web.sizeBytes() : prev.sizeBytes());
+  }
+  var edit = prefs(app).edit()
+    .putString("tag", web.tag())
+    .putString("notes", web.notes())
+    .putString("apkUrl", web.apkUrl())
+    .putString("assetName", web.assetName())
+    .putLong("sizeBytes", web.sizeBytes())
+    .putLong("checkedAt", System.currentTimeMillis());
+  if (!sameTag) edit.remove("etag");
+  edit.apply();
+  return web;
  }
 
  static void check(Context ctx, boolean manual, Runnable onDone) {
@@ -230,16 +254,7 @@ final class Updater {
      } else {
       // Rate-limited (403/429) or transient API error: fall back to web redirect (no API rate limit).
       try {
-       Release web = fetchViaWebRedirect();
-       found = web;
-       prefs(app).edit()
-         .putString("tag", web.tag())
-         .putString("notes", web.notes())
-         .putString("apkUrl", web.apkUrl())
-         .putString("assetName", web.assetName())
-         .putLong("sizeBytes", web.sizeBytes())
-         .putLong("checkedAt", System.currentTimeMillis())
-         .apply();
+       found = saveFallbackRelease(app, fetchViaWebRedirect());
       } catch (Exception webErr) {
        error = code == 403 || code == 429
          ? "GitHub rate-limited. Tap View Releases."
@@ -251,16 +266,7 @@ final class Updater {
     }
    } catch (Exception e) {
     try {
-     Release web = fetchViaWebRedirect();
-     found = web;
-     prefs(app).edit()
-       .putString("tag", web.tag())
-       .putString("notes", web.notes())
-       .putString("apkUrl", web.apkUrl())
-       .putString("assetName", web.assetName())
-       .putLong("sizeBytes", web.sizeBytes())
-       .putLong("checkedAt", System.currentTimeMillis())
-       .apply();
+     found = saveFallbackRelease(app, fetchViaWebRedirect());
     } catch (Exception webErr) {
      error = "Couldn’t reach GitHub.";
     }
