@@ -328,6 +328,16 @@ final class SettingsPage extends Dialog {
    return;
   }
   if(screen.equals("Privacy")){
+   var roleCard=group("DEFAULT PHONE APP");
+   boolean isDefault=p.role();
+   addRow(roleCard,"Default Phone App",isDefault?"On":"Off",true,isDefault,()->{
+    if(isDefault)p.openDefaultApps();
+    else p.requestDefaultDialer();
+   });
+   if(!isDefault){
+    link(roleCard,"App Info (Restricted Settings)",p::openAppInfo);
+    hint("If Android denies default phone access after sideloading or updating, open App Info → ⋮ → Allow restricted settings, then tap Default Phone App again.");
+   }
    var permissions=group("ANDROID PERMISSIONS");
    for(String permission:List.of("READ_CONTACTS","WRITE_CONTACTS","READ_CALL_LOG","WRITE_CALL_LOG","READ_PHONE_STATE","RECORD_AUDIO","CAMERA","BLUETOOTH_CONNECT","POST_NOTIFICATIONS")){
     if(permissions.getChildCount()>0)permissions.addView(divider());
