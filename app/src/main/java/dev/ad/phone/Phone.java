@@ -180,7 +180,32 @@ public class Phone extends Activity {
   }
   else openedCallId=b.getLong("openedCallId");
  }
- static final int PERMS_ONBOARD=90, ROLE_ONBOARD=91;
+ static final int ROLE_REQUEST=1, PERMS_ONBOARD=90, ROLE_ONBOARD=91;
+ void openAppInfo(){
+  try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
+  catch(RuntimeException e){message("App settings unavailable.");}
+ }
+ void openDefaultApps(){
+  try{startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));}
+  catch(RuntimeException e){openAppInfo();}
+ }
+ void requestDefaultDialer(){
+  try{
+   startActivityForResult(getSystemService(RoleManager.class).createRequestRoleIntent(RoleManager.ROLE_DIALER),ROLE_REQUEST);
+  }catch(RuntimeException ex){
+   showDefaultDialerHelp();
+  }
+ }
+ void showDefaultDialerHelp(){
+  if(isDestroyed()||isFinishing()||role())return;
+  showSheet(new ActionSheet(this,
+   "Android blocked AD Phone from becoming the default phone app. On Android 15+, sideloaded apps and self-updates may need Restricted Settings allowed first:\n\n1. Open App Info\n2. Tap ⋮ (top right) → Allow restricted settings\n3. Set AD Phone as Default Phone App.",
+   null,
+   List.of(
+    ActionSheet.Option.of("Open App Info",this::openAppInfo),
+    ActionSheet.Option.of("Open Default Apps",this::openDefaultApps),
+    ActionSheet.Option.of("Try Again",this::requestDefaultDialer))));
+ }
  void startOnboarding(){
   if(isDestroyed()||isFinishing())return;
   var sp=getSharedPreferences("onboarding",0);
@@ -213,7 +238,16 @@ public class Phone extends Activity {
    PreferencesFile.result(this,data.getData(),req==PreferencesFile.WRITE);
   if(req==RingSettings.FILE||req==RingSettings.PICK)rings.result(req,result,data);
   if(req==42&&result==RESULT_OK&&data!=null&&data.getData()!=null)editor.picked(data.getData());
-  if(req==ROLE_ONBOARD)ui.root.postDelayed(this::requestEssentialPermissions,200);
+  if(req==ROLE_REQUEST){
+   if(role()){
+    reload();
+    if(settingsPage!=null&&settingsPage.isShowing())settingsPage.rebuild();
+   }else ui.root.post(this::showDefaultDialerHelp);
+  }
+  if(req==ROLE_ONBOARD){
+   ui.root.postDelayed(this::requestEssentialPermissions,200);
+   if(!role())message("To use AD Phone as default dialer on Android 15+, open App Info → ⋮ → Allow restricted settings.");
+  }
  }
  public void onNewIntent(Intent i){super.onNewIntent(i);receive(i);if(visible==this)reload();}
  void receive(Intent i){
@@ -493,7 +527,7 @@ public class Phone extends Activity {
      try{getSystemService(TelecomManager.class).placeCall(Uri.fromParts("voicemail","",null),new Bundle());}
      catch(RuntimeException ex){message("Voicemail unavailable on this SIM.");}
      return;
-    case "role": startActivityForResult(getSystemService(RoleManager.class).createRequestRoleIntent(RoleManager.ROLE_DIALER),1);return;
+    case "role": requestDefaultDialer();return;
     case "alerts": if(!granted(POST_NOTIFICATIONS))requestPermissions(new String[]{POST_NOTIFICATIONS},2);
       else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;
     case "full":startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:"+getPackageName())));return;

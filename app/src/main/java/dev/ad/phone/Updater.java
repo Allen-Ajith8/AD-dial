@@ -569,5 +569,6 @@ final class Updater {
    }
   });
   sp.hint("Updates are downloaded directly from github.com/" + REPO + " over HTTPS.");
+  sp.hint("On Android 15+, if an update triggers Restricted Settings or resets Default Phone App, open App Info → ⋮ → Allow restricted settings.");
  }
 }
